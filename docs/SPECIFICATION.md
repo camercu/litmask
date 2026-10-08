@@ -264,9 +264,10 @@ otherwise only the keyless Embedded floor self-unlocks via
 `EmbeddedProvider::new(&wrapper)`, and a `mask!()` carrying a non-Embedded
 `LITMASK_SEAL_TIER` tag with no governor installed panics with an
 init-ordering diagnostic rather than deriving the wrong key (§2.1.1.12a).
-Governing init is therefore required above the floor — and recommended even
-at the floor, since it surfaces unlock failures at startup with structured
-errors rather than panics deep in execution.
+Governing init is therefore required above the floor. At the floor no
+`init!` form applies (each form's tier cross-check rejects the `embedded`
+tag), so an Embedded unlock failure surfaces as a panic on the first
+`mask!()` (§1.9.5), not as a structured startup error.
 
 Each cache entry is initialized exactly once per process; key rotation at
 runtime is not supported in v1.

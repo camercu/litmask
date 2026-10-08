@@ -681,7 +681,8 @@ each context through `weak_mask!` so it never lands in the binary.
 
 - **"Govern at the floor"** — SPEC §1.4.1 recommends governing `init!`
   "even at the floor"; no `init!` form accepts the `embedded` tag, so that
-  call is a `tier-mismatch` compile error. _Open_: SPEC defect.
+  call is a `tier-mismatch` compile error. Resolved: SPEC §1.4.1 now
+  says no `init!` form applies at the floor.
 
 - **Bare `init!()` remnants** — `litmask-build/src/lib.rs`
   (`embedded_floor_warning` doc: "a deliberately bare `init!()`") and
