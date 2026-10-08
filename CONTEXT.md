@@ -677,8 +677,8 @@ each context through `weak_mask!` so it never lands in the binary.
 - **Seed independence** — SPEC §1.5.2 says the **mask key** "is
   independent of `seed`"; `litmask-build/src/lib.rs` draws it from
   `ChaCha20Rng::from_seed(seed)`. A leaked seed therefore yields the mask
-  key, not only a nonce-confirmation oracle. _Open_: SPEC defect with a
-  security consequence.
+  key, not only a nonce-confirmation oracle. Resolved: SPEC §1.3.1 and
+  §1.5.2 now treat the seed as key-equivalent.
 
 - **"Govern at the floor"** — SPEC §1.4.1 recommends governing `init!`
   "even at the floor"; no `init!` form accepts the `embedded` tag, so that

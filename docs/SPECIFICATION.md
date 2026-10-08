@@ -152,7 +152,8 @@ build helper, proc-macro, and CLI crates).
      only) from `target/<profile>/litmask_seed.bin`, then generates a fresh
      seed.
    - Generates `mask_key` (32 bytes) and the **nonces** deterministically
-     from the seed.
+     from the seed. The seed is therefore as sensitive as `mask_key`
+     (§1.5.2, seed compromise).
    - Derives `unlock_key` (32 bytes) for the default **Embedded** seal tier
      as `BLAKE3::derive_key("litmask-embedded-v1", wrapper_nonce)` — from the
      cleartext wrapper nonce alone, independent of the seed's key stream, so
@@ -426,23 +427,20 @@ boundary — the nonce ships in plaintext at the head of every blob.
 Keying on the seed prevents source coordinates and plaintext-length
 patterns from appearing as recognizable structure in `.rodata`.
 
-**Threat model: seed compromise.** Because `plaintext` is mixed
-into the keyed hash, an attacker who recovers `seed` (via
+**Threat model: seed compromise.** The seed is key-equivalent:
+`mask_key` is the first 32 bytes of the ChaCha20 stream keyed by
+`seed` (§1.3.1), so an attacker who recovers the seed (via
 `LITMASK_RNG_SEED` env leakage, the debug-profile
-`target/<profile>/litmask_seed.bin` persistence file, or any
-side-channel that exposes the build seed) can compute the expected
-nonce for a guessed plaintext at known `(file, line, column)` and
-compare to the observed nonce in the binary. A match confirms the
-guess.
+`target/<profile>/litmask_seed.bin` persistence file, the
+`$OUT_DIR/litmask_seed.bin` artifact, or any side-channel that exposes
+the build seed) recomputes `mask_key` and decrypts every `mask!` blob
+in that build. No seal tier protects against this: the tiers guard the
+wrapper around `mask_key`, and the seed bypasses the wrapper. Treat the
+seed with the same care as `mask_key` itself.
 
-This is a known-plaintext **confirmation oracle**, not an AEAD
-break: the ciphertext + tag still resist forgery and decryption
-under the `mask_key` (which is independent of `seed`). The oracle
-is low-bandwidth — the attacker needs a plausible plaintext
-candidate set AND already knows `(file, line, column)`. It only
-matters when the seed has leaked; the seed-confidentiality
-requirement in §1.3 is what blocks this attack, and this note
-reinforces why §1.3 matters.
+The seed-keyed nonce above adds nothing in that case; it matters only
+while the seed stays secret, where it keeps source coordinates and
+plaintext-length patterns out of the cleartext nonces.
 
 Properties:
 
