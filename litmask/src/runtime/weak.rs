@@ -1,6 +1,6 @@
 //! `weak_mask!()` runtime: XOR decode + per-call-site once-init caches.
 //!
-//! Independent of the mask-key path in the parent module — the weak key
+//! Independent of the mask-key path in the parent module — the weak-mask key
 //! derives from the embedded wrapper's cleartext nonce alone, so every
 //! entry point here works before any wrapper's mask key is in the
 //! mask-key cache. The same §1.9.5 panic-hygiene contract applies: failure arms
@@ -11,7 +11,7 @@ use alloc::string::String;
 
 use crate::internal::WRAPPER_LEN;
 
-/// XOR-decode obfuscated bytes against the per-build weak key derived
+/// XOR-decode obfuscated bytes against the per-build weak-mask key derived
 /// from the wrapper header.
 ///
 /// The `black_box` calls hide the const-folded inputs from LLVM.

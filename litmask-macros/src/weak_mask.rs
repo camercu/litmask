@@ -1,7 +1,7 @@
 //! `weak_mask!` proc-macro: pre-unlock obfuscation for string,
 //! byte-string, and C-string literals.
 //!
-//! XOR a literal against the per-build weak key (derived from the
+//! XOR a literal against the per-build weak-mask key (derived from the
 //! wrapper's cleartext nonce) at compile time and expand to a
 //! cached-on-first-use decode. Return types:
 //! - `"..."` → `&'static str`

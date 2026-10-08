@@ -394,7 +394,7 @@ pub fn mask_format(input: TokenStream) -> TokenStream {
     mask_format::expand(input)
 }
 
-/// Pre-unlock string obfuscation via XOR against the per-build weak key,
+/// Pre-unlock string obfuscation via XOR against the per-build weak-mask key,
 /// derived from the wrapper's cleartext nonce. Expand to code that
 /// decodes back to `&'static str` on first runtime access and caches the
 /// result for the program's lifetime.

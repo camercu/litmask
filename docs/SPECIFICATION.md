@@ -1406,7 +1406,7 @@ Proc-macro crate (`litmask-macros`, re-exported by `litmask`):
 
 - `proc-macro2`, `quote`, `syn` (proc-macro authoring)
 - `litmask-internal`, `blake3`, `zeroize` (AEAD-encrypt each literal at
-  expansion, derive the weak key, wipe build-time key material)
+  expansion, derive the weak-mask key, wipe build-time key material)
 
 Build crate (`litmask-build`):
 

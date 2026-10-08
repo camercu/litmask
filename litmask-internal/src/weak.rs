@@ -7,7 +7,7 @@ use alloc::vec::Vec;
 ///
 /// The operation is its own inverse: applying it twice with the same
 /// key recovers the original input. Used by the `weak_mask!` macro to
-/// obfuscate string literals against the per-build weak key so
+/// obfuscate string literals against the per-build weak-mask key so
 /// litmask-supplied static strings do not contribute a fixed byte
 /// signature to user binaries.
 ///

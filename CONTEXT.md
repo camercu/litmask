@@ -34,10 +34,11 @@ Operator-supplied bytes of any length from which the External-tier
 **unlock key** is derived, validated as non-empty.
 _Avoid_: "key" for the raw bytes (material is not yet a key).
 
-**Weak key**:
+**Weak-mask key**:
 The 64-byte XOR key, derived from the **wrapper nonce** alone, that
 `weak_mask!` obfuscates with.
-_Avoid_: "XOR key", "obfuscation key".
+_Avoid_: "weak key" (a cryptographic term for a flawed cipher key),
+"XOR key", "obfuscation key".
 
 ### Cryptographic artifacts
 
@@ -78,7 +79,7 @@ the **mask key** and returns an owned value.
 `mask_include_bytes!`, `mask_file!`.
 
 **`weak_mask!`**: Anti-`strings(1)` obfuscation macro that XORs a literal
-against the **weak key** and is usable before the runtime is unlocked.
+against the **weak-mask key** and is usable before the runtime is unlocked.
 _Avoid_: "soft mask", "light mask".
 
 **Bootstrap string**: A non-secret string a governing `init!(<provider>)`
@@ -399,7 +400,7 @@ Unmapped: [`KEY_LEN`] (key-size constant); features `test-util`,
   reference via `include_bytes!`.
 - **Blob**: 12-byte nonce + ciphertext + 16-byte tag; no version byte, no
   cipher byte, no header.
-- **Weak key** (64 bytes): 32 bytes of position-dependent bit rotations of
+- **Weak-mask key** (64 bytes): 32 bytes of position-dependent bit rotations of
   the wrapper nonce (`rotated[i] = nonce[i % 12].rotate_left(i)`),
   concatenated with 32 bytes from `BLAKE3::keyed_hash(rotated, nonce)`.
   The derivation uses no string literals (avoiding binary fingerprints)
@@ -581,7 +582,7 @@ each context through `weak_mask!` so it never lands in the binary.
 > **Domain expert:** "No governor and a non-Embedded `LITMASK_SEAL_TIER` tag: lazy unlock refuses and panics, naming the ordering bug. In release that panic is bare — the **profile split**."
 >
 > **Dev:** "Is `weak_mask!` a cheaper `mask!` for hot paths?"
-> **Domain expert:** "No. It XORs against the **weak key**, which anyone with the binary can derive. Use it only for **bootstrap strings**, like the env-var name your **key provider** reads."
+> **Domain expert:** "No. It XORs against the **weak-mask key**, which anyone with the binary can derive. Use it only for **bootstrap strings**, like the env-var name your **key provider** reads."
 
 ## Flagged ambiguities
 
@@ -664,7 +665,7 @@ each context through `weak_mask!` so it never lands in the binary.
 
 - **"Weak key"** — in cryptography a "weak key" is a key with a
   cipher-specific flaw (DES weak keys); here it is a deliberately
-  recoverable XOR key. Code says `derive_weak_xor_key`. _Open_: rename to
+  recoverable XOR key. Code says `derive_weak_xor_key`. Resolved:
   **weak-mask key**.
 
 - **`UnlockKey::from_base64url`** — public, documented as "the canonical
@@ -691,5 +692,5 @@ each context through `weak_mask!` so it never lands in the binary.
 
 - **`weak_mask!` key source** — `weak_mask!` rustdoc and
   `litmask-internal/src/weak.rs` say it XORs "against the per-build wrapper
-  bytes"; it XORs against the **weak key**, derived from the wrapper nonce
+  bytes"; it XORs against the **weak-mask key**, derived from the wrapper nonce
   only. Resolved: docs fixed.
