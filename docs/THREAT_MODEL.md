@@ -29,7 +29,7 @@ manually decrypts embedded ciphertext.
 **Stopped by (layered tiers only):** per-string unique nonces, AEAD
 ciphers, and the absence of plaintext key material in the binary.
 `mask_key` is encrypted under `unlock_key`, which under `EnvVarProvider`,
-`FileProvider`, or the machine tier is sourced at runtime and never
+`FileProvider`, or the Machine tier is sourced at runtime and never
 embedded. The keyless **Embedded** default does **not** reach Level 2: it
 recomputes `unlock_key` from the wrapper's cleartext nonce, so the key is
 recoverable from the binary.
@@ -65,7 +65,7 @@ decryption runs, any observer with runtime access sees plaintext.
 | `EnvVarProvider` | Above + Level 2: `unlock_key` sourced at runtime, not embedded |
 | `FileProvider` + filesystem permissions | Above with OS-enforced access control |
 | Machine tier (`init!(bind_to_machine)`) | Above + binary moved to a different machine |
-| Two-factor tier (`init!(bind_to_machine + <provider>)`) | Above + the external factor (env/file/vault) the binary alone never carries |
+| MachineExternal tier (`init!(bind_to_machine + <provider>)`) | Above + the external factor (env/file/vault) the binary alone never carries |
 | Custom `KeyProvider` (remote vault, or HSM-unwrapped embedded key) | Above + offline attackers who copy the binary but cannot reach the key service |
 
 "Zero-config" means no project configuration beyond `build.rs` and no

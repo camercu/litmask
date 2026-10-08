@@ -61,7 +61,7 @@ pub fn cargo() -> std::ffi::OsString {
     std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into())
 }
 
-/// Manifest of the external-tier fixture crate — a one-crate workspace
+/// Manifest of the External-tier fixture crate — a one-crate workspace
 /// (empty `[workspace]` table) so sealing it does not reseal this
 /// workspace's own embedded build in the shared target dir.
 pub fn fixture_manifest() -> PathBuf {

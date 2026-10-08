@@ -107,7 +107,7 @@ file required. Re-targeting a different host means rebuilding with that
 host's `LITMASK_MACHINE_ID`. See the
 [README](../README.md#machine-id-binding) for the full walkthrough.
 
-### Two-factor tier (`init!(bind_to_machine + provider)`)
+### MachineExternal tier (`init!(bind_to_machine + provider)`)
 
 Set **both** `LITMASK_MACHINE_ID` and `LITMASK_UNLOCK_KEY` at build time to
 seal the MachineExternal tier. At runtime the binary decrypts only on the
@@ -187,7 +187,7 @@ recommendations, not requirements — `litmask` works with any profile.
 `strip = "symbols"` removes the symbol table but **not** `.rodata`
 string constants. The largest remaining tell is the panic-location
 path string Rust embeds for bounds-check and assert sites — for
-example, a binary sealed under the machine tier or using `weak_mask!`
+example, a binary sealed under the Machine tier or using `weak_mask!`
 carries:
 
 ```text

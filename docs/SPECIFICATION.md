@@ -96,7 +96,7 @@ provider but without the corresponding state will fail at init. Two configuratio
 need no operator provisioning: the keyless Embedded floor stores no key and
 recomputes `unlock_key` from the public wrapper nonce (Level 1 only — the nonce
 ships in the binary, so the key is honestly recoverable from the artifact); and
-the machine tier (`init!(bind_to_machine)`) re-sources its factor from the host's own
+the Machine tier (`init!(bind_to_machine)`) re-sources its factor from the host's own
 machine id at startup, so it requires no delivered secret — but it does require
 running on the host the build was sealed for, and fails at init anywhere else.
 
@@ -516,7 +516,7 @@ precludes English-language strings on the trait. Deployment guidance lives in
 |---|---|---|---|
 | `EnvVarProvider` | `std` (default) | `pub` | Reads from a configurable env var (default `LITMASK_UNLOCK_KEY`) |
 | `FileProvider` | `std` (default) | `pub` | Reads from a filesystem path |
-| `MachineIdProvider` | `machine-id` (opt-in) | `pub(crate)` | Derives the machine-tier `unlock_key` from the host machine id (`machine-uid`) + the build's wrapper nonce |
+| `MachineIdProvider` | `machine-id` (opt-in) | `pub(crate)` | Derives the Machine-tier `unlock_key` from the host machine id (`machine-uid`) + the build's wrapper nonce |
 | `EmbeddedProvider` | always available | `pub(crate)` | Keyless floor (internal); recomputes the Embedded-tier `unlock_key` from the wrapper's cleartext nonce |
 
 Default provider for the keyless Embedded tier, used by the lazy
@@ -564,7 +564,7 @@ lifetime.
 `UnlockKey` and `MaskKey` (internal type) both implement `Drop` with `zeroize`
 to clear their contents from memory when dropped.
 
-#### §1.6.5 Cross-compilation note for the machine tier
+#### §1.6.5 Cross-compilation note for the Machine tier
 
 The machine factor is recomputed on the **target** host at runtime (via the
 `init!(bind_to_machine)` seam), not on the build host. `machine-uid` supports all
@@ -576,7 +576,7 @@ systemd container whose `/etc/machine-id` is empty until boot, machine-id(5))
 — the seam's `unlock_key()` returns `Err(KeyError::Provider(...))` and
 `init!(bind_to_machine)` fails with EX_UNAVAILABLE (69). Builds targeting
 such environments MUST verify behavior on the target before relying on the
-machine tier. The same constraint applies at **build** time: sealing reads the
+Machine tier. The same constraint applies at **build** time: sealing reads the
 host id from `LITMASK_MACHINE_ID` (typically captured via `litmask
 show-machine-id`, §2.9.3), which the CLI cannot produce on those hosts. The
 platform CI matrix (§1.10.5) explicitly exercises this failure path on OpenBSD
@@ -689,7 +689,7 @@ without a stored key:
   the host machine id locally and re-derives the key. No provisioning, but the
   binary opens only on the host it was sealed for.
 - **MachineExternal** (both `LITMASK_MACHINE_ID` and `LITMASK_UNLOCK_KEY` set at
-  build): the two-factor tier. `init!(bind_to_machine + <provider>)` finishes the
+  build): the MachineExternal tier. `init!(bind_to_machine + <provider>)` finishes the
   machine factor key (host id) and the external factor key (operator material)
   independently, then composes them — `unlock_key = KDF("litmask-2fa-v1",
   len_prefixed(machine_key) ‖ len_prefixed(external_key))`, machine-first. The
@@ -1243,7 +1243,7 @@ using `cargo-fuzz`. Run in CI for a bounded time budget per PR.
 
 The CI matrix exercises security and operational properties across a
 representative set of operating systems. Each platform job runs the
-integration tests from §1.10.3 plus a machine-tier seal/run smoke test specific
+integration tests from §1.10.3 plus a Machine-tier seal/run smoke test specific
 to that platform's machine ID mechanism.
 
 | Platform | Mechanism | Coverage |
@@ -1253,7 +1253,7 @@ to that platform's machine ID mechanism.
 | macos-latest | GitHub Actions native | Darwin, IOPlatformSerialNumber |
 | windows-latest | GitHub Actions native | Windows registry MachineGuid, NTFS atomic rename |
 | FreeBSD 14.2 | `cross-platform-actions/action` (QEMU VM) | BSD-family, `kern.hostuuid` |
-| OpenBSD 7.8 | `cross-platform-actions/action` (QEMU VM) | OpenBSD specifically (no `/etc/machine-id` by default; tests the machine-tier failure path) |
+| OpenBSD 7.8 | `cross-platform-actions/action` (QEMU VM) | OpenBSD specifically (no `/etc/machine-id` by default; tests the Machine-tier failure path) |
 
 The smoke test sequence and per-platform requirements (including the
 intentional EX_UNAVAILABLE failure-path validation on hosts that cannot bind
@@ -2276,7 +2276,7 @@ files, so no file-I/O exit code (e.g. EX_NOINPUT) arises.
 
 §2.9.1.1 — In v1 the CLI SHALL expose exactly two subcommands, `keygen`
 (§2.9.2) and `show-machine-id` (§2.9.3). There is no `bind` or `inspect`
-subcommand: machine-tier keying is established at build time via
+subcommand: Machine-tier keying is established at build time via
 `init!(bind_to_machine)` (§2.5.4, §2.6.1.8), not by patching a finished binary,
 so no post-build rebind tool exists. Both subcommands are generate/read-only;
 neither mutates a binary.
@@ -2295,8 +2295,8 @@ to stderr on success, so `litmask keygen | <consumer>` yields a clean,
 pipeable value.
 
 §2.9.2.2 — The value serves equally as a `LITMASK_UNLOCK_KEY` for the
-external tier (§1.6) or as a per-customer build seed; the role is usage, not
-format. The external tier accepts arbitrary material via
+External tier (§1.6) or as a per-customer build seed; the role is usage, not
+format. The External tier accepts arbitrary material via
 `KDF("litmask-unlock-v1", material)` (§1.6.3), so a keygen value is usable
 without further encoding.
 
@@ -2311,7 +2311,7 @@ EX_UNAVAILABLE (69).
 §2.9.3.1 — `litmask show-machine-id` SHALL print this host's machine ID as a
 **self-checking token** to stdout and exit EX_OK (0). The token is
 `raw_id ‖ "." ‖ check`, where `check` is the base64url encoding of the first
-five bytes of `BLAKE3(raw_id)`. The raw id is the exact bytes the machine
+five bytes of `BLAKE3(raw_id)`. The raw id is the exact bytes the Machine
 tier feeds into its key derivation (§1.7.5) — a non-secret host identifier
 that lets an operator seal a binary against this host (`LITMASK_MACHINE_ID`
 at build time, §1.6).
@@ -2407,7 +2407,7 @@ verify the following testable assertions:
 - Tampering with any ciphertext byte causes AEAD authentication failure
 - Reproducible builds with fixed `LITMASK_RNG_SEED` produce byte-identical
   artifacts under the conditions in §1.3.3
-- A machine-tier build (`LITMASK_MACHINE_ID` set, `init!(bind_to_machine)`) runs
+- A Machine-tier build (`LITMASK_MACHINE_ID` set, `init!(bind_to_machine)`) runs
   correctly on the sealed host and the wrong-host failure path surfaces as
   an `InitError`
 - `InitError::sysexit_code()` returns the values specified in §1.9.7 for
@@ -2446,12 +2446,12 @@ any marker is found, the job SHALL fail.
 
 §2.13.2.3 — On platforms where `machine-uid` produces a stable identifier
 (Ubuntu, macOS, Windows, FreeBSD, and OpenBSD instances with provisioned
-machine ID), a machine-tier binary (built with `LITMASK_MACHINE_ID` equal to
+machine ID), a Machine-tier binary (built with `LITMASK_MACHINE_ID` equal to
 the host's `show-machine-id` and initialized via `init!(bind_to_machine)`)
 SHALL execute correctly with output matching expected plaintext.
 
 §2.13.2.4 — On platforms where `machine-uid` cannot supply a usable machine
-factor, `show-machine-id` SHALL exit EX_UNAVAILABLE (69), and a machine-tier
+factor, `show-machine-id` SHALL exit EX_UNAVAILABLE (69), and a Machine-tier
 binary's `init!(bind_to_machine)` SHALL fail at runtime with EX_UNAVAILABLE
 (69) — the `KeyProvider(Provider(_))` → 69 mapping of §1.9.7 — with the marker
 absent from output. This covers two host conditions treated identically: a
@@ -2664,7 +2664,7 @@ requirements live in Parts I and II.
 - **§D.1.1 — Round-trip is a unit-test invariant, not a per-build step.**
   Seal/unseal correctness is a litmask unit test
   (`build_artifacts_wrapper_round_trips_under_unlock_key`), not a
-  per-consumer-build runtime assertion in `emit()`. A build-time machine-tier
+  per-consumer-build runtime assertion in `emit()`. A build-time Machine-tier
   round-trip would only prove `emit()` can reopen with the _same_ id it just
   sealed under — not that the deploy host emits that id (the case that matters;
   see §D.3 I-R2).

@@ -1,4 +1,4 @@
-//! [`MachineIdProvider`] — derives the machine-tier `unlock_key` from
+//! [`MachineIdProvider`] — derives the Machine-tier `unlock_key` from
 //! the host's machine id and the build's wrapper nonce. Feature-gated
 //! behind `machine-id`.
 
@@ -9,7 +9,7 @@ use crate::internal::{MachineId, NONCE_LEN, WRAPPER_LEN, derive_machine_id_key, 
 use crate::key::UnlockKey;
 use crate::provider::KeyProvider;
 
-/// Derives the machine-tier 32-byte `unlock_key` from the host machine
+/// Derives the Machine-tier 32-byte `unlock_key` from the host machine
 /// id and the build's wrapper nonce.
 ///
 /// Crate-private: a machine-sealed binary reaches this provider only

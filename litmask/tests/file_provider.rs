@@ -5,7 +5,7 @@
 //! strips a single trailing newline, and derives the `unlock_key` via
 //! the shared KDF — exactly [`UnlockKey::derive`]. These tests pin that
 //! derive contract and the documented error categories for missing /
-//! unreadable files. The full external-tier round-trip (a build sealed
+//! unreadable files. The full External-tier round-trip (a build sealed
 //! under material `X`, then a `FileProvider`/`EnvVarProvider` re-deriving
 //! the same key to decrypt `mask!`) lives in `external_tier_e2e.rs`,
 //! which can stand up an externally-sealed build; the litmask crate's

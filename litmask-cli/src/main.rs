@@ -25,7 +25,7 @@ const MACHINE_ID_GUIDANCE_MSG: &str =
     "send the token above to whoever builds your binary (it is checksummed against typos)";
 
 /// Bytes of fresh randomness `keygen` emits, before base64url encoding.
-/// Matches the 32-byte `unlock_key` / seed width the external tier and
+/// Matches the 32-byte `unlock_key` / seed width the External tier and
 /// the build seed derivation consume.
 const KEYGEN_BYTES: usize = 32;
 
@@ -49,7 +49,7 @@ enum Command {
     /// binary is never touched. The same 32-byte value populates either
     /// build-time environment variable, depending on what you want:
     ///
-    /// `LITMASK_UNLOCK_KEY` seals the external tier — re-supply it at
+    /// `LITMASK_UNLOCK_KEY` seals the External tier — re-supply it at
     /// runtime to unlock, keeping the key out of the binary.
     ///
     /// `LITMASK_RNG_SEED` pins the build seed for reproducible,
@@ -62,10 +62,10 @@ enum Command {
     /// - 69 if OS randomness is unavailable (diagnostic to stderr)
     Keygen,
     /// Print this host's machine ID as a self-checking token — the bytes
-    /// a machine-tier build feeds into its key derivation, plus an
+    /// a Machine-tier build feeds into its key derivation, plus an
     /// in-band check group.
     ///
-    /// The enrollment primitive for machine-tier deployments: a target
+    /// The enrollment primitive for Machine-tier deployments: a target
     /// host runs `show-machine-id` and reports the token, letting the
     /// vendor seal a build against it off-box (see `docs/DEPLOYMENT.md`).
     /// The token's check group lets the build reject a mistyped id before

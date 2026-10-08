@@ -46,7 +46,7 @@ pub(crate) enum Form {
     /// provider expression).
     Machine,
     /// `init!(bind_to_machine + <provider-expr>)` — `MachineExternal`
-    /// two-factor tier. The `bind_to_machine` keyword selects the machine
+    /// `MachineExternal` tier. The `bind_to_machine` keyword selects the machine
     /// factor; the provider expression after `+` supplies the external
     /// factor.
     MachineExternal,

@@ -185,7 +185,7 @@ impl<'a> UnlockMaterial<'a> {
     }
 }
 
-/// Derive the machine-tier 32-byte `unlock_key` from the host machine
+/// Derive the Machine-tier 32-byte `unlock_key` from the host machine
 /// id and the build's wrapper nonce.
 ///
 /// Used by both `MachineIdProvider` (runtime) and the build-time machine
@@ -228,7 +228,7 @@ pub fn derive_machine_id_key(
 /// BLAKE3 `derive_key` domain separator for the two-factor
 /// (`machine_id + <external>`) composed `unlock_key`.
 ///
-/// The two-factor tier composes the machine factor's finished
+/// The `MachineExternal` tier composes the machine factor's finished
 /// `unlock_key` with the external factor's finished `unlock_key` under
 /// this context (§2.3). The distinct `-2fa-` segment guarantees a
 /// two-factor key can never collide with a single-factor one even on
@@ -614,7 +614,7 @@ mod tests {
         assert_eq!(mat(b"secret").as_bytes(), b"secret");
     }
 
-    /// The external-tier context must domain-separate from both the
+    /// The External-tier context must domain-separate from both the
     /// embedded and machine-id contexts: identical input bytes hashed
     /// under a different `derive_key` context must never collide, so a
     /// key minted for one tier can never be reused for another.

@@ -161,23 +161,27 @@ debug.
 **Build helper** (`litmask_build::emit()`): The `build.rs` entry point
 that seals one **masking crate**.
 
-**Seal tier**: How the **unlock key** is sourced for a build.
+**Seal tier**: How the **unlock key** is sourced for a build. Prose
+names a tier by its enum spelling (**Embedded**, **External**,
+**Machine**, **MachineExternal**); the tier tag appears only in code
+font.
 _Avoid_: "level", "mode", "key tier", "keying tier".
 
-**Embedded** (tier tag `embedded`): The default, keyless **seal tier**
+**Embedded** (tier tag `embedded`, enum `Embedded`): The default, keyless **seal tier**
 whose **unlock key** is recomputed from the **wrapper nonce** — the
 obfuscation floor.
 _Avoid_: "no key", "unsealed".
 
-**external** (tier tag `external`, enum `External`): The **seal tier**
+**External** (tier tag `external`, enum `External`): The **seal tier**
 whose **unlock key** derives from **unlock material**.
 
-**machine** (tier tag `machine`, enum `Machine`): The **seal tier** whose
+**Machine** (tier tag `machine`, enum `Machine`): The **seal tier** whose
 **unlock key** derives from the host **machine id**.
 
-**machine_external** (tier tag `machine_external`, enum `MachineExternal`;
-"two-factor tier"): The **seal tier** that composes the machine and
+**MachineExternal** (tier tag `machine_external`, enum
+`MachineExternal`): The **seal tier** that composes the machine and
 external factors.
+_Avoid_: "two-factor tier".
 
 **`LITMASK_SEAL_TIER`**: Build-authoritative, non-secret tag published
 by `emit()` via `cargo:rustc-env` that names the build's **seal tier**.
@@ -194,7 +198,7 @@ random bytes, base64url-encoded.
 **machine-id token** to stdout, with usage prose on stderr.
 
 **Machine id** ([`MachineId`]): The raw, non-empty host identifier
-(`machine_uid::get()`) the **machine** tier derives its key from.
+(`machine_uid::get()`) the **Machine** tier derives its key from.
 
 **Machine-id token** (self-checking token): The host **machine id**
 followed by `.` and a short checksum.
@@ -417,13 +421,13 @@ each context through `weak_mask!` so it never lands in the binary.
 
 - **Embedded** unlock key: `BLAKE3::derive_key("litmask-embedded-v1",
   wrapper_nonce)`.
-- **external** unlock key: `BLAKE3::derive_key("litmask-unlock-v1",
+- **External** unlock key: `BLAKE3::derive_key("litmask-unlock-v1",
   material)` — material-only, no per-build salt, so one external key can
   open every wrapper sealed under it (what makes governed masking work).
-- **machine** unlock key: `salt = BLAKE3::derive_key("litmask-machine-id-salt-v1",
+- **Machine** unlock key: `salt = BLAKE3::derive_key("litmask-machine-id-salt-v1",
   wrapper_nonce)`; key = `BLAKE3::derive_key("litmask-machine-id-v1",
   len(id) ‖ id ‖ salt)`, `len` an 8-byte little-endian prefix.
-- **machine_external** unlock key: `BLAKE3::derive_key("litmask-2fa-v1",
+- **MachineExternal** unlock key: `BLAKE3::derive_key("litmask-2fa-v1",
   len(machine_key) ‖ machine_key ‖ len(external_key) ‖ external_key)`,
   machine-first, each factor a finished key.
 - **Wrapper nonce**: first 12 bytes of `BLAKE3::keyed_hash(seed,
@@ -441,8 +445,8 @@ each context through `weak_mask!` so it never lands in the binary.
 ### Seal tiers and `init!`
 
 - **Seal tier** ascends in strength: **Embedded** (default — nonce-derived,
-  keyless obfuscation floor), **external** (provider-supplied), **machine**
-  (machine-ID-bound), **machine_external** (both).
+  keyless obfuscation floor), **External** (provider-supplied), **Machine**
+  (machine-ID-bound), **MachineExternal** (both).
 - Tier selection is presence-driven: no input → Embedded;
   `LITMASK_UNLOCK_KEY` → external; `LITMASK_MACHINE_ID` → machine; both →
   machine_external.
@@ -453,9 +457,9 @@ each context through `weak_mask!` so it never lands in the binary.
   `rustc-env` and is never embedded in the shipped binary.
 - `init!` has three forms, each unlocking one tier:
   `init!(<provider>)` takes any **key provider** and unlocks an
-  **external** seal; the `init!(bind_to_machine)` keyword form unlocks a
-  **machine** seal; `init!(bind_to_machine + <provider>)` unlocks the
-  two-factor **machine_external** seal. The keyless **Embedded** seal
+  **External** seal; the `init!(bind_to_machine)` keyword form unlocks a
+  **Machine** seal; `init!(bind_to_machine + <provider>)` unlocks the
+  **MachineExternal** seal. The keyless **Embedded** seal
   self-initializes on the first `mask!()`. Any form↔tier mismatch is a
   `compile_error!`. There is no bare `init!()`.
 - `init!` returns `Result<(), InitError>`. The first governing `init!`
@@ -482,21 +486,21 @@ each context through `weak_mask!` so it never lands in the binary.
   `litmask_wrapper.bin`) to `OUT_DIR`.
 - `emit()` decodes and validates a **machine-id token** before it seals
   — rejecting an id mistyped or mangled in transit _before_ it seals a
-  binary nobody can open — then derives the **machine** key from the bare
+  binary nobody can open — then derives the **Machine** key from the bare
   raw id. `LITMASK_MACHINE_ID` requires the token form.
 
 ### CLI
 
 - `litmask keygen` prints 32 random bytes, base64url without padding
   (43 characters), to stdout, with nothing on stderr — a pure generator:
-  pipe it into `LITMASK_UNLOCK_KEY` to seal an **external**-tier build, or
+  pipe it into `LITMASK_UNLOCK_KEY` to seal an **External**-tier build, or
   stash it in a secret store.
 - `keygen` output is **unlock material**, not a finished **unlock key**:
   `EnvVarProvider`/`FileProvider` still run the unlock KDF over it.
   Validated material is non-empty after the trailing-newline strip (an
   unpopulated secret is rejected).
 - The **machine-id token** printed by `show-machine-id` is the value a
-  consumer feeds to `LITMASK_MACHINE_ID` to seal the **machine** tier.
+  consumer feeds to `LITMASK_MACHINE_ID` to seal the **Machine** tier.
 
 ### Masking macros
 
@@ -576,7 +580,7 @@ each context through `weak_mask!` so it never lands in the binary.
 > **Domain expert:** "That's **transparent masking**: every **masking crate** sits at the **Embedded** tier. Its **unlock key** comes from the **wrapper nonce**, so it buys `strings(1)` resistance, not secrecy. A release build prints the **Embedded-floor warning**."
 >
 > **Dev:** "And if the host sets `LITMASK_UNLOCK_KEY` from `litmask keygen` in the build environment?"
-> **Domain expert:** "Then every crate's `emit()` **seals** the **external** tier under that **unlock material** — a **uniform seal**. The host calls `init!(provider)` once, which installs the **governing provider**, and one key opens every wrapper: **governed masking**."
+> **Domain expert:** "Then every crate's `emit()` **seals** the **External** tier under that **unlock material** — a **uniform seal**. The host calls `init!(provider)` once, which installs the **governing provider**, and one key opens every wrapper: **governed masking**."
 >
 > **Dev:** "What if a transitive `mask!()` fires before the host's `init!`?"
 > **Domain expert:** "No governor and a non-Embedded `LITMASK_SEAL_TIER` tag: lazy unlock refuses and panics, naming the ordering bug. In release that panic is bare — the **profile split**."
@@ -654,14 +658,13 @@ each context through `weak_mask!` so it never lands in the binary.
 
 - **Uniform seal scope** — ADR-0001 defines it as one `LITMASK_UNLOCK_KEY`;
   the runtime governor also unlocks a graph uniformly sealed at the
-  **machine** tier. Resolved: definition widened to "same tier, same
+  **Machine** tier. Resolved: definition widened to "same tier, same
   factors".
 
 - **Tier spelling** — prose mixes `External`/`external`/"External tier"
-  and `MachineExternal`/`machine_external`/"two-factor tier". _Open_:
-  pick one prose spelling (recommend the enum spelling — **Embedded**,
-  **External**, **Machine**, **MachineExternal** — with wire tags in
-  code font).
+  and `MachineExternal`/`machine_external`/"two-factor tier". Resolved:
+  the enum spelling — **Embedded**, **External**, **Machine**,
+  **MachineExternal** — with tier tags in code font.
 
 - **"Weak key"** — in cryptography a "weak key" is a key with a
   cipher-specific flaw (DES weak keys); here it is a deliberately

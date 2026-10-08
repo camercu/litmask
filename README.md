@@ -254,9 +254,9 @@ litmask::init!(provider)?;
 At run time, set that variable to the same material the build sealed with
 `LITMASK_UNLOCK_KEY`.
 
-The machine tier is sealed at build time instead — see
+The Machine tier is sealed at build time instead — see
 [Machine-ID binding](#machine-id-binding) below. Sealing with **both**
-`LITMASK_MACHINE_ID` and `LITMASK_UNLOCK_KEY` gives the two-factor tier,
+`LITMASK_MACHINE_ID` and `LITMASK_UNLOCK_KEY` gives the MachineExternal tier,
 unlocked with `init!(bind_to_machine + provider)` — the binary opens only on
 the sealed host _and_ with the sealed material.
 

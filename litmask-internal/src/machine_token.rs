@@ -86,7 +86,7 @@ pub fn encode_machine_id_token(raw_id: &str) -> String {
 }
 
 /// A validated, non-empty host machine id — the raw identifier the
-/// machine tier derives its key from. Guaranteed non-empty at
+/// Machine tier derives its key from. Guaranteed non-empty at
 /// construction, so the empty-id footgun (an unprovisioned host per
 /// machine-id(5), an unpopulated token) is unrepresentable where the key is derived
 /// ([`derive_machine_id_key`](crate::derive_machine_id_key)) instead of

@@ -20,7 +20,7 @@ use crate::internal::{KEY_LEN, UnlockMaterial};
 ///
 /// Every seal tier seals under a KDF output, so the only public
 /// constructor is [`UnlockKey::derive`] (plus [`UnlockKey::compose`] for
-/// the two-factor tier): a caller cannot hand in raw bytes that no
+/// the `MachineExternal` tier): a caller cannot hand in raw bytes that no
 /// build seal could ever match.
 ///
 /// # Examples
@@ -166,7 +166,7 @@ mod tests {
 
     #[test]
     fn derive_accepts_arbitrary_length_material() {
-        // Any-length material is the point of the external tier — no
+        // Any-length material is the point of the External tier — no
         // 32-byte/base64url constraint, the KDF normalizes it.
         let short = UnlockKey::derive(UnlockMaterial::new(b"x").expect("non-empty"));
         let long = UnlockKey::derive(UnlockMaterial::new(&[0x5au8; 1024]).expect("non-empty"));

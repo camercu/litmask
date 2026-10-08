@@ -610,7 +610,7 @@ mod tests {
         let _ = BuildArtifacts::derive(&[0u8; KEY_LEN], &external("  "));
     }
 
-    /// The two-factor tier's external factor takes the same material
+    /// The `MachineExternal` tier's external factor takes the same material
     /// channel, so it must apply the same non-empty guard.
     #[test]
     #[should_panic(expected = "LITMASK_UNLOCK_KEY is set but empty")]

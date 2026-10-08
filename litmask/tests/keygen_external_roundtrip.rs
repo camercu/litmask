@@ -1,7 +1,7 @@
 //! `litmask keygen` produces a usable `LITMASK_UNLOCK_KEY` (§2.9.2).
 //!
 //! `keygen` is a pure stdout generator: 32 random bytes, base64url. The
-//! external tier derives its `unlock_key` from *arbitrary* material via
+//! External tier derives its `unlock_key` from *arbitrary* material via
 //! `KDF("litmask-unlock-v1", material)`, so a keygen value is consumable
 //! as-is. This test proves the pipe `litmask keygen | <consumer>` end to
 //! end: mint a key, seal the external fixture under it, and confirm the
