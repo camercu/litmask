@@ -10,26 +10,22 @@
 
 #![cfg(feature = "std")]
 
+mod common;
+
 use litmask::__internal::{__decrypt, __govern_external};
-use litmask::{KeyError, KeyProvider, UnlockKey};
 use litmask_internal::test_util::{build_blob, build_wrapper};
-use litmask_internal::{KEY_LEN, NONCE_LEN, base64url};
+use litmask_internal::{KEY_LEN, NONCE_LEN};
 
-/// Governing provider that hands back one fixed unlock key for every
-/// wrapper — the uniform-seal External case.
-struct FixedKey([u8; KEY_LEN]);
+use common::{MaterialProvider, external_seal_key};
 
-impl KeyProvider for FixedKey {
-    fn unlock_key(&self) -> Result<UnlockKey, KeyError> {
-        UnlockKey::from_base64url(&base64url::encode(&self.0))
-    }
-}
+/// External material the whole graph is uniformly sealed under.
+const MATERIAL: &[u8] = b"uniform-seal material";
 
 #[test]
 fn governor_unlocks_a_second_crates_wrapper() {
     // Uniform seal: both crates sealed under the same external unlock key,
     // each with its own mask key + wrapper nonce.
-    let unlock = [0x5Au8; KEY_LEN];
+    let unlock = external_seal_key(MATERIAL);
     let host_mask = [0x11u8; KEY_LEN];
     let lib_mask = [0x22u8; KEY_LEN];
     let host_wrapper = build_wrapper(&unlock, &host_mask, &[0xA0u8; KEY_LEN]);
@@ -37,7 +33,7 @@ fn governor_unlocks_a_second_crates_wrapper() {
     let lib_blob = build_blob(&lib_mask, &[7u8; NONCE_LEN], b"transitive-secret");
 
     // Host governs the graph with one provider, naming only its own wrapper.
-    __govern_external(FixedKey(unlock), &host_wrapper).expect("install governor");
+    __govern_external(MaterialProvider(MATERIAL), &host_wrapper).expect("install governor");
 
     // The transitive crate's wrapper — never named by the host — unlocks
     // lazily through the governing provider.

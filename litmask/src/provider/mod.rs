@@ -63,27 +63,10 @@ pub(crate) fn derive_nonempty_material(material: &[u8]) -> Result<UnlockKey, Key
 ///
 /// # Examples
 ///
-/// A provider whose source hands it a base64url-encoded 32-byte key
-/// parses it with [`UnlockKey::from_base64url`]:
-///
-/// ```
-/// use litmask::{KeyProvider, UnlockKey, KeyError};
-///
-/// struct FixedProvider;
-///
-/// impl KeyProvider for FixedProvider {
-///     fn unlock_key(&self) -> Result<UnlockKey, KeyError> {
-///         UnlockKey::from_base64url(
-///             "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
-///         )
-///     }
-/// }
-/// ```
-///
-/// A provider that sources raw material of arbitrary length (a vault
-/// blob, a passphrase) instead derives the key through the validated
-/// [`UnlockMaterial`](crate::UnlockMaterial) edge — the same KDF the
-/// build seals with, so material equal to the sealed
+/// A provider sources raw material of arbitrary length (a vault blob, a
+/// passphrase, `litmask keygen` output) and derives the key through the
+/// validated [`UnlockMaterial`](crate::UnlockMaterial) edge — the same
+/// KDF the build seals with, so material equal to the sealed
 /// `LITMASK_UNLOCK_KEY` unlocks the binary:
 ///
 /// ```

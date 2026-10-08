@@ -21,23 +21,21 @@ mod common;
 use litmask::__internal::__init_with_wrapper;
 use litmask::InitError;
 use litmask_internal::{
-    CURRENT_CIPHER, FormatVersion, KEY_LEN, NONCE_LEN, WRAPPER_BODY_LEN, WRAPPER_LEN,
-    WRAPPER_PLAINTEXT_LEN, aead_encrypt, assemble_wrapper, base64url,
+    CURRENT_CIPHER, FormatVersion, NONCE_LEN, WRAPPER_BODY_LEN, WRAPPER_LEN, WRAPPER_PLAINTEXT_LEN,
+    aead_encrypt, assemble_wrapper,
 };
 
-/// Arbitrary, self-contained test unlock key — the error paths only need
-/// the forged wrapper and the provider to agree on *a* key, not the
+/// Arbitrary, self-contained External material — the error paths only
+/// need the forged wrapper and the provider to agree on *a* key, not the
 /// build's. (`litmask keygen` is the way to mint material in shell
 /// contexts; an in-process test just hardcodes one.)
-const TEST_UNLOCK_KEY: [u8; KEY_LEN] = [0x5Au8; KEY_LEN];
+const MATERIAL: &[u8] = b"format-test material";
 
-fn test_provider() -> common::TestKeyProvider {
-    common::TestKeyProvider {
-        key_b64: base64url::encode(&TEST_UNLOCK_KEY),
-    }
+fn test_provider() -> common::MaterialProvider {
+    common::MaterialProvider(MATERIAL)
 }
 
-/// Forge a wrapper that AEAD-authenticates under [`TEST_UNLOCK_KEY`] but
+/// Forge a wrapper that AEAD-authenticates under [`MATERIAL`]'s key but
 /// seals `version_byte || mask_key` with the given `version_byte`. Used
 /// to exercise the post-decrypt version check in isolation from tag
 /// verification.
@@ -47,8 +45,13 @@ fn forge_wrapper_with_version(version_byte: u8) -> [u8; WRAPPER_LEN] {
     plaintext[0] = version_byte;
     // The masked-key payload is irrelevant to the version check.
 
-    let body_vec = aead_encrypt(CURRENT_CIPHER, &TEST_UNLOCK_KEY, &nonce, &plaintext)
-        .expect("aead_encrypt under unlock_key");
+    let body_vec = aead_encrypt(
+        CURRENT_CIPHER,
+        &common::external_seal_key(MATERIAL),
+        &nonce,
+        &plaintext,
+    )
+    .expect("aead_encrypt under unlock_key");
     let body: &[u8; WRAPPER_BODY_LEN] = body_vec.as_slice().try_into().expect("body length");
     assemble_wrapper(&nonce, body)
 }

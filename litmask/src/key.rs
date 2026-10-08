@@ -5,10 +5,9 @@
 //! mask key held in a process-global once-cell. Both zero their
 //! contents on drop.
 
-use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
+use zeroize::{Zeroize, ZeroizeOnDrop};
 
-use crate::error::KeyError;
-use crate::internal::{KEY_LEN, UnlockMaterial, base64url};
+use crate::internal::{KEY_LEN, UnlockMaterial};
 
 /// The runtime-supplied key that decrypts the embedded `mask_key`
 /// wrapper.
@@ -19,16 +18,19 @@ use crate::internal::{KEY_LEN, UnlockMaterial, base64url};
 /// Equality comparison is constant-time (branchless XOR-chunk
 /// accumulation) to prevent timing side-channels.
 ///
+/// Every seal tier seals under a KDF output, so the only public
+/// constructor is [`UnlockKey::derive`] (plus [`UnlockKey::compose`] for
+/// the two-factor tier): a caller cannot hand in raw bytes that no
+/// build seal could ever match.
+///
 /// # Examples
 ///
 /// ```
-/// use litmask::UnlockKey;
+/// use litmask::{UnlockKey, UnlockMaterial};
 ///
-/// // 32 bytes of zeros encoded as base64url (43 chars, no padding).
-/// let key = UnlockKey::from_base64url(
-///     "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
-/// ).expect("valid key");
+/// let key = UnlockKey::derive(UnlockMaterial::new(b"operator secret")?);
 /// assert_eq!(format!("{key:?}"), "UnlockKey([REDACTED])");
+/// # Ok::<(), litmask::EmptyMaterial>(())
 /// ```
 #[derive(Zeroize, ZeroizeOnDrop)]
 pub struct UnlockKey([u8; KEY_LEN]);
@@ -56,34 +58,10 @@ impl PartialEq for UnlockKey {
 impl Eq for UnlockKey {}
 
 impl UnlockKey {
-    /// Decode a base64url-encoded 32-byte key. Padded inputs and any
-    /// length other than 32 are rejected with
-    /// [`KeyError::InvalidFormat`].
-    ///
-    /// # Errors
-    ///
-    /// Returns [`KeyError::InvalidFormat`] for malformed encoding or
-    /// wrong length.
-    pub fn from_base64url(input: &str) -> Result<Self, KeyError> {
-        // Plaintext key bytes MUST NOT linger on the heap after the
-        // fixed-size array is populated.
-        let decoded =
-            Zeroizing::new(base64url::decode(input).map_err(|_| KeyError::InvalidFormat)?);
-        let bytes: [u8; KEY_LEN] = decoded
-            .as_slice()
-            .try_into()
-            .map_err(|_| KeyError::InvalidFormat)?;
-        Ok(Self(bytes))
-    }
-
-    /// Construct an `UnlockKey` from raw 32-byte material. Used by
-    /// providers that source the key bytes directly (rather than via
-    /// base64url-encoded text), e.g. `EmbeddedProvider` (nonce-derived)
-    /// and `MachineIdProvider`. Stays crate-private so the encoded/typed
-    /// entry point
-    /// (`from_base64url`) remains the canonical user-facing API and a
-    /// caller cannot accidentally bypass the length check by handing
-    /// in arbitrary bytes — the type system pins the array length.
+    /// Wrap an already-derived 32-byte key, e.g. from `EmbeddedProvider`
+    /// (nonce-derived) and `MachineIdProvider`. Crate-private: outside
+    /// callers go through a KDF ([`UnlockKey::derive`]), because raw
+    /// bytes never match a build seal.
     pub(crate) fn from_raw(bytes: [u8; KEY_LEN]) -> Self {
         Self(bytes)
     }
@@ -169,22 +147,10 @@ impl core::fmt::Debug for MaskKey {
     }
 }
 
-/// Canonical 32-byte test key (all zeros) encoded as 43-char
-/// base64url, no padding. Shared crate-wide so the key/env/file unit
-/// tests assert against one fixture instead of three drifting copies.
-#[cfg(test)]
-pub(crate) const VALID_BASE64URL_32B: &str = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use alloc::format;
-
-    #[test]
-    fn from_base64url_accepts_valid_32_byte_key() {
-        let key = UnlockKey::from_base64url(VALID_BASE64URL_32B).expect("valid 32-byte key");
-        assert_eq!(key.0, [0u8; KEY_LEN]);
-    }
 
     #[test]
     fn derive_matches_external_unlock_kdf() {
@@ -264,18 +230,6 @@ mod tests {
         );
     }
 
-    #[rstest::rstest]
-    #[case::padded("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=")]
-    #[case::too_short("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")]
-    #[case::too_long(&"A".repeat(64))]
-    #[case::non_url_safe_chars("++++/////+++++++++/////++++++++++/////++++++")]
-    fn from_base64url_rejects_invalid_input(#[case] input: &str) {
-        assert!(matches!(
-            UnlockKey::from_base64url(input),
-            Err(KeyError::InvalidFormat),
-        ));
-    }
-
     #[test]
     fn equal_keys_are_equal() {
         let a = UnlockKey([0x42u8; KEY_LEN]);
@@ -318,27 +272,7 @@ mod tests {
         assert!(!dbg.contains("ca"));
     }
 
-    use proptest::strategy::Strategy as _;
-
     proptest::proptest! {
-        // Any 32-byte key encoded via the shared codec must round-trip
-        // through the public parser unchanged. Catches future drift
-        // between base64url::encode and from_base64url's accepted
-        // alphabet / length policy.
-        #[test]
-        fn proptest_from_base64url_round_trips_random_keys(
-            bytes in proptest::array::uniform32(proptest::num::u8::ANY),
-        ) {
-            let encoded = crate::internal::base64url::encode(&bytes);
-            let key = UnlockKey::from_base64url(&encoded).expect("32-byte key must parse");
-            proptest::prop_assert_eq!(key.as_bytes(), &bytes);
-        }
-
-        // Inputs whose decoded length is anything other than KEY_LEN
-        // must surface as InvalidFormat. Generating via the codec
-        // guarantees the candidate input is valid base64url, so the
-        // failure mode under test is specifically the length check,
-        // not the alphabet check.
         #[test]
         fn proptest_partial_eq_matches_iff_bytes_equal(
             a in proptest::array::uniform32(proptest::num::u8::ANY),
@@ -347,18 +281,6 @@ mod tests {
             let ka = UnlockKey(a);
             let kb = UnlockKey(b);
             proptest::prop_assert_eq!(ka == kb, a == b);
-        }
-
-        #[test]
-        fn proptest_from_base64url_rejects_wrong_length(
-            bytes in proptest::collection::vec(proptest::num::u8::ANY, 0..=64)
-                .prop_filter("must not be exactly KEY_LEN", |v| v.len() != KEY_LEN),
-        ) {
-            let encoded = crate::internal::base64url::encode(&bytes);
-            proptest::prop_assert!(matches!(
-                UnlockKey::from_base64url(&encoded),
-                Err(KeyError::InvalidFormat),
-            ));
         }
     }
 }

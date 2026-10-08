@@ -12,7 +12,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Mutex, OnceLock};
 
-use litmask::{KeyError, KeyProvider, UnlockKey};
+use litmask::{KeyError, KeyProvider, UnlockKey, UnlockMaterial};
+use litmask_internal::{EXTERNAL_UNLOCK_DERIVATION_CONTEXT, KEY_LEN, derive_external_unlock_key};
 
 /// Substrings whose presence in any compiled example binary indicates
 /// that internal library identifiers or operational tooling vocabulary
@@ -447,16 +448,23 @@ where
     catch_panic_msg(f).expect("expected closure to panic, but it returned normally")
 }
 
-/// `KeyProvider` that returns a base64url-encoded unlock key from an
-/// in-process `String`. Used by integration tests that want
-/// deterministic init from a hardcoded key without depending on
-/// `LITMASK_UNLOCK_KEY` in the test environment.
-pub struct TestKeyProvider {
-    pub key_b64: String,
+/// External-tier `KeyProvider` over fixed in-process material, so
+/// integration tests get deterministic init without depending on
+/// `LITMASK_UNLOCK_KEY` in the test environment. Pair it with a wrapper
+/// sealed under [`external_seal_key`] of the same material.
+pub struct MaterialProvider(pub &'static [u8]);
+
+impl KeyProvider for MaterialProvider {
+    fn unlock_key(&self) -> Result<UnlockKey, KeyError> {
+        Ok(UnlockKey::derive(UnlockMaterial::new(self.0)?))
+    }
 }
 
-impl KeyProvider for TestKeyProvider {
-    fn unlock_key(&self) -> Result<UnlockKey, KeyError> {
-        UnlockKey::from_base64url(&self.key_b64)
-    }
+/// The `unlock_key` `litmask_build::emit()` seals an External-tier
+/// wrapper under for `material`.
+pub fn external_seal_key(material: &[u8]) -> [u8; KEY_LEN] {
+    derive_external_unlock_key(
+        EXTERNAL_UNLOCK_DERIVATION_CONTEXT,
+        UnlockMaterial::new(material).expect("test material is non-empty"),
+    )
 }

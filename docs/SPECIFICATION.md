@@ -534,12 +534,13 @@ see §2.5.4.
 
 #### §1.6.3 Key encoding
 
-`unlock_key` and `mask_key` are 32 raw bytes internally. Where a key is
-encoded for transport — `litmask keygen`'s output and the canonical
-high-entropy form of `LITMASK_UNLOCK_KEY` material — it uses **base64url
-without padding** (RFC 4648 §5); 32 bytes encodes to 43 characters, which
-is what `UnlockKey::from_base64url` parses. No derived key is written to
-disk (§1.7.4).
+`unlock_key` and `mask_key` are 32 raw bytes internally and are never
+encoded for transport; no derived key is written to disk (§1.7.4).
+`litmask keygen` prints 32 random bytes as **base64url without padding**
+(RFC 4648 §5, 43 characters), the canonical high-entropy form of
+`LITMASK_UNLOCK_KEY` material. That output is material, not a key: every
+consumer feeds it through the KDF below, and the runtime offers no
+constructor that takes a raw 32-byte key.
 
 External-tier unlock **material** is different: the `EnvVarProvider` /
 `FileProvider` value is **arbitrary-length raw bytes**, not an encoded

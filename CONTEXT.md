@@ -352,9 +352,8 @@ no governor + Embedded tag → unlock through `EmbeddedProvider`; no
 governor + any other tag → refuse; [`KeyError`] → `InitError::KeyProvider`;
 [`EmptyMaterial`] → `KeyError::InvalidFormat`.
 
-Unmapped: [`KEY_LEN`] (key-size constant); [`UnlockKey::from_base64url`]
-(see flagged ambiguities); features `test-util`, `provider-examples`
-(test and example hooks). The `#[doc(hidden)]` `__internal` seams and
+Unmapped: [`KEY_LEN`] (key-size constant); features `test-util`,
+`provider-examples` (test and example hooks). The `#[doc(hidden)]` `__internal` seams and
 `__*!` plumbing macros are outside the public surface.
 
 ## Relationships
@@ -671,8 +670,8 @@ each context through `weak_mask!` so it never lands in the binary.
 - **`UnlockKey::from_base64url`** — public, documented as "the canonical
   user-facing API", but every seal `emit()` produces is a KDF output, so a
   raw key from this constructor cannot open any wrapper; SPEC §1.6.3 pairs
-  it with `keygen` output, which is material, not a key. _Open_: remove it
-  or document that it cannot match a build seal.
+  it with `keygen` output, which is material, not a key. Resolved:
+  removed; `UnlockKey::derive` is the public constructor.
 
 - **Seed independence** — SPEC §1.5.2 says the **mask key** "is
   independent of `seed`"; `litmask-build/src/lib.rs` draws it from
