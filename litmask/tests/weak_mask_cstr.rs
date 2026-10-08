@@ -1,4 +1,4 @@
-//! Integration tests for `weak_mask!(c"...")` — pre-`init!()` C string
+//! Integration tests for `weak_mask!(c"...")` — pre-unlock C string
 //! obfuscation returning `&'static CStr`.
 //!
 //! Mirrors `weak_mask.rs` test structure. Does NOT call `init!()`

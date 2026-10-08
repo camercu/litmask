@@ -431,9 +431,9 @@ impl Profile {
 /// when a *release* build seals at the Embedded floor — the tier whose
 /// `unlock_key` is recoverable from the artifact.
 ///
-/// Presence-driven: keyed off the resolved tier tag, not the `init!`
-/// form, so the one emission covers both a deliberately bare `init!()`
-/// and an omitted `init!` (lazy-init). Returns `None` for any keyed tier
+/// Presence-driven: keyed off the resolved tier tag alone, since no
+/// `init!` form applies at the floor (the first `mask!()` lazily
+/// unlocks). Returns `None` for any keyed tier
 /// (which fails loud at runtime when its key is absent) and for any
 /// non-release profile. The string rides the build-log channel only — it
 /// is never baked into the shipped binary (§1.3.2), and carries no secret.

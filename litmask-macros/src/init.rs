@@ -165,10 +165,10 @@ pub(crate) fn check_tier(form: Form, tier: Option<&str>) -> Result<(), String> {
     }
 }
 
-/// Expand `init!()` or `init!(<provider>)`. The presence of an argument
-/// selects the form; the macro then reads `LITMASK_SEAL_TIER` and
-/// cross-checks the form against the sealed tier before emitting the
-/// matching init call.
+/// Expand `init!(<provider>)`, `init!(bind_to_machine)`, or
+/// `init!(bind_to_machine + <provider>)`. The argument selects the form;
+/// the macro then reads `LITMASK_SEAL_TIER` and cross-checks the form
+/// against the sealed tier before emitting the matching init call.
 pub(crate) fn expand(input: &TokenStream) -> TokenStream {
     let span = proc_macro::Span::call_site().into();
     let (form, provider) = match classify(&input.clone().into()) {

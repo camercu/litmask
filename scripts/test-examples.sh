@@ -68,10 +68,9 @@ for src in litmask/examples/*.rs; do
         # `init!`, i.e. `init!(SomeProvider...)`) may run with it set — the
         # build then seals under the same material the provider reads back.
         # Embedded examples MUST run with it unset: under an External reseal
-        # the keyless lazy path can no longer open the wrapper, and a no-arg
-        # `init!()` would fail its tier cross-check at compile time. The
-        # `[A-Z]` guard matches a provider-type argument while skipping the
-        # no-arg `init!()` and the `init!(bind_to_machine)` keyword form.
+        # the keyless lazy path can no longer open the wrapper. The `[A-Z]`
+        # guard matches a provider-type argument while skipping the
+        # `init!(bind_to_machine)` keyword form.
         # NOTE: this greps the whole source, comments included — an Embedded
         # example whose doc comment happens to show `init!(SomeProvider)`
         # would be misclassified as External. None do today; if one ever

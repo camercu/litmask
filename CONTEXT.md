@@ -645,8 +645,8 @@ each context through `weak_mask!` so it never lands in the binary.
 - **"mask-key cell"** — stale since ADR-0001 replaced the single cell with
   the **mask-key cache**; still in `weak_mask!` rustdoc
   (`litmask-macros/src/lib.rs`), `litmask/src/key.rs`, and
-  `litmask/src/runtime/cell.rs`. Resolved: **mask-key cache**; the docs
-  are defects.
+  `litmask/src/runtime/cell.rs`. Resolved: **mask-key cache**; the
+  stale docs are fixed.
 
 - **"keying tier" vs "seal tier"** — `litmask-internal/src/tier.rs` and
   `litmask-build` say "keying tier". Resolved: **seal tier**.
@@ -687,9 +687,9 @@ each context through `weak_mask!` so it never lands in the binary.
 - **Bare `init!()` remnants** — `litmask-build/src/lib.rs`
   (`embedded_floor_warning` doc: "a deliberately bare `init!()`") and
   `litmask-macros/src/init.rs` (`expand` doc: "Expand `init!()` or …")
-  still describe the removed form. Defect: stale comments.
+  still describe the removed form. Resolved: comments fixed.
 
 - **`weak_mask!` key source** — `weak_mask!` rustdoc and
   `litmask-internal/src/weak.rs` say it XORs "against the per-build wrapper
   bytes"; it XORs against the **weak key**, derived from the wrapper nonce
-  only. Defect: stale docs.
+  only. Resolved: docs fixed.

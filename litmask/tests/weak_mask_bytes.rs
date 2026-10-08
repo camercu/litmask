@@ -1,4 +1,4 @@
-//! Integration tests for `weak_mask!(b"...")` — pre-`init!()` byte
+//! Integration tests for `weak_mask!(b"...")` — pre-unlock byte
 //! string obfuscation returning `&'static [u8]`.
 //!
 //! Mirrors `weak_mask.rs` test structure. Does NOT call `init!()`

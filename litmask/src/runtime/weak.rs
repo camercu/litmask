@@ -2,8 +2,8 @@
 //!
 //! Independent of the mask-key path in the parent module — the weak key
 //! derives from the embedded wrapper's cleartext nonce alone, so every
-//! entry point here works before `init!()` has populated the mask-key
-//! cell. The same §1.9.5 panic-hygiene contract applies: failure arms
+//! entry point here works before any wrapper's mask key is in the
+//! mask-key cache. The same §1.9.5 panic-hygiene contract applies: failure arms
 //! route to [`crate::diagnostics`], never to message-bearing panics
 //! that would fingerprint user binaries as litmask-built.
 

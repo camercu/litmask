@@ -1,5 +1,5 @@
-//! Once-init cell shared by the mask-key cell and the `weak_mask!()`
-//! per-call-site caches.
+//! Once-init cell shared by the `no_std` mask-key cache and the
+//! `weak_mask!()` per-call-site caches.
 //!
 //! `std::sync::OnceLock` and `once_cell::race::OnceBox` have
 //! differently-shaped APIs (`OnceBox` stores `Box<T>` and its

@@ -2,7 +2,7 @@
 //!
 //! [`UnlockKey`] is the public-facing unlock key supplied by a
 //! [`crate::KeyProvider`]. [`MaskKey`] is the runtime-only decrypted
-//! mask key held in a process-global once-cell. Both zero their
+//! mask key held in the process-global mask-key cache. Both zero their
 //! contents on drop.
 
 use zeroize::{Zeroize, ZeroizeOnDrop};
@@ -125,7 +125,7 @@ impl core::fmt::Debug for UnlockKey {
     }
 }
 
-/// The decrypted mask key. Held in a process-global once-cell for
+/// The decrypted mask key. Held in the process-global mask-key cache for
 /// the program's lifetime; never re-decrypted. Crate-internal only.
 #[derive(Zeroize, ZeroizeOnDrop)]
 #[doc(hidden)]

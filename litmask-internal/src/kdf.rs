@@ -280,7 +280,7 @@ pub fn derive_two_factor_unlock_key(
 /// stretches it through BLAKE3 keyed mode. No string literals are
 /// used — domain separation comes from BLAKE3's keyed-mode IV.
 /// Keying on the cleartext wrapper nonce (rather than the sealed
-/// `mask_key`) lets `weak_mask!` expand before `init!()`, when no key
+/// `mask_key`) lets `weak_mask!` decode before any unlock, when no key
 /// material has been recovered yet.
 #[must_use]
 pub fn derive_weak_xor_key(wrapper: &[u8; WRAPPER_LEN]) -> [u8; WEAK_XOR_KEY_LEN] {

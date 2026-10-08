@@ -394,22 +394,22 @@ pub fn mask_format(input: TokenStream) -> TokenStream {
     mask_format::expand(input)
 }
 
-/// Pre-`init!()` string obfuscation via XOR against the per-build
-/// wrapper bytes. Expand to code that decodes back to `&'static str`
-/// on first runtime access and caches the result for the program's
-/// lifetime.
+/// Pre-unlock string obfuscation via XOR against the per-build weak key,
+/// derived from the wrapper's cleartext nonce. Expand to code that
+/// decodes back to `&'static str` on first runtime access and caches the
+/// result for the program's lifetime.
 ///
 /// `weak_mask!()` is the **only** masking macro that works before
 /// `init!` has run. Use it **exclusively** for bootstrap-phase
-/// strings that must be readable before the AEAD mask-key cell is
-/// populated — env-var names, default file paths, and other
+/// strings that must be readable before the wrapper's mask key is in
+/// the mask-key cache — env-var names, default file paths, and other
 /// non-secret metadata that the provider needs during init.
 ///
 /// `weak_mask!()` is strictly weaker than [`mask!`]: there is no AEAD
 /// authentication, and both ciphertext and key material live in the
 /// same compiled binary, so a Level-2 attacker (disassembler + manual
 /// decode) can recover the plaintext. Real secrets always go through
-/// [`mask!`] after `init!()` has succeeded.
+/// [`mask!`].
 ///
 /// # Panics
 ///

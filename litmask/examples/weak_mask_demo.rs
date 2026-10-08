@@ -4,10 +4,9 @@
 //!
 //! Why `weak_mask!` instead of `mask!` for the env-var name: the name
 //! has to be readable BEFORE `init!(provider)` runs (it tells the
-//! provider where to look), and `mask!` needs the AEAD mask key cell to
-//! already be populated. `weak_mask!` only needs the per-build
-//! wrapper bytes, which are statically present from the start of
-//! `main()`.
+//! provider where to look), and `mask!` needs the provider's unlock key
+//! to open the wrapper. `weak_mask!` only needs the wrapper's cleartext
+//! nonce, which is statically present from the start of `main()`.
 //!
 //! `weak_mask!` is anti-`strings(1)` ONLY: both the obfuscated bytes
 //! and the XOR key live in the same binary, so a disassembler-equipped

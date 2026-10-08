@@ -1,18 +1,19 @@
-//! `weak_mask!` proc-macro: pre-`init!()` obfuscation for string,
+//! `weak_mask!` proc-macro: pre-unlock obfuscation for string,
 //! byte-string, and C-string literals.
 //!
-//! XOR a literal against the per-build wrapper bytes at compile time
-//! and expand to a cached-on-first-use decode. Return types:
+//! XOR a literal against the per-build weak key (derived from the
+//! wrapper's cleartext nonce) at compile time and expand to a
+//! cached-on-first-use decode. Return types:
 //! - `"..."` → `&'static str`
 //! - `b"..."` → `&'static [u8]`
 //! - `c"..."` → `&'static CStr` (requires `std` feature)
 //!
-//! Intended exclusively for the pre-`init!()` bootstrap window —
-//! env-var names, default file paths, and other non-secret metadata
-//! that must be readable before the AEAD mask-key cell is populated.
+//! Intended exclusively for the pre-unlock bootstrap window — env-var
+//! names, default file paths, and other non-secret metadata that must
+//! be readable before the wrapper's mask key is in the mask-key cache.
 //!
-//! Weaker than [`crate::mask::expand`]: no AEAD, and the XOR key
-//! (the wrapper) lives in the same binary as the obfuscated bytes, so
+//! Weaker than [`crate::mask::expand`]: no AEAD, and the XOR key's
+//! source (the wrapper nonce) lives in the same binary as the obfuscated bytes, so
 //! a disassembler-equipped attacker recovers the plaintext trivially.
 //!
 //! Works under `no_std + alloc` for `str` and `[u8]` literals. The
