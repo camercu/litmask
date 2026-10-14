@@ -12,7 +12,7 @@
 //! names, default file paths, and other non-secret metadata that must
 //! be readable before the wrapper's mask key is in the mask-key cache.
 //!
-//! Weaker than [`crate::mask::expand`]: no AEAD, and the XOR key's
+//! Weaker than [`crate::mask::expand`]: no AEAD, and the weak-mask key's
 //! source (the wrapper nonce) lives in the same binary as the obfuscated bytes, so
 //! a disassembler-equipped attacker recovers the plaintext trivially.
 //!

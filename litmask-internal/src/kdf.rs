@@ -1,4 +1,4 @@
-//! Key derivation: machine-id key and weak XOR key.
+//! Key derivation: machine-id key and weak-mask key.
 
 use crate::{KEY_LEN, MachineId, NONCE_LEN, WRAPPER_LEN, wrapper_nonce};
 
@@ -33,7 +33,7 @@ pub const MACHINE_ID_DERIVATION_CONTEXT: &str = "litmask-machine-id-v1";
 /// `-v1` suffix reserves a rotation path; changing it is BREAKING.
 pub const MACHINE_ID_SALT_DERIVATION_CONTEXT: &str = "litmask-machine-id-salt-v1";
 
-/// Length of the derived `weak_mask!` XOR key: bit-rotated nonce
+/// Length of the derived weak-mask key: bit-rotated nonce
 /// expansion (32) + BLAKE3 keyed hash (32) = 64 bytes.
 pub const WEAK_XOR_KEY_LEN: usize = KEY_LEN + KEY_LEN;
 
@@ -272,7 +272,7 @@ pub fn derive_two_factor_unlock_key(
     *hasher.finalize().as_bytes()
 }
 
-/// Derive the XOR key used by `weak_mask!` from the wrapper nonce.
+/// Derive the weak-mask key used by `weak_mask!` from the wrapper nonce.
 ///
 /// Returns `rotated(32) || BLAKE3::keyed_hash(rotated, nonce)(32)`:
 /// 64 bytes total. The first half expands the 12-byte nonce into 32
@@ -633,7 +633,7 @@ mod tests {
         assert_ne!(external, machine);
     }
 
-    /// Fixed wrapper nonce for the `weak_mask!` XOR-key vectors below.
+    /// Fixed wrapper nonce for the weak-mask key vectors below.
     /// Distinct ascending bytes so a wrong nonce index or rotation amount
     /// produces a visibly different key.
     fn weak_xor_wrapper(nonce: [u8; NONCE_LEN]) -> [u8; WRAPPER_LEN] {
@@ -642,7 +642,7 @@ mod tests {
         wrapper
     }
 
-    /// Golden vector: pins the exact 64-byte `weak_mask!` XOR key for a
+    /// Golden vector: pins the exact 64-byte weak-mask key for a
     /// fixed wrapper nonce. The key is a build↔runtime compatibility
     /// contract — a `weak_mask!` payload sealed at build time only unmasks
     /// if the runtime derives a byte-identical key — so any drift in the
@@ -664,7 +664,7 @@ mod tests {
         assert_eq!(derive_weak_xor_key(&wrapper), expected);
     }
 
-    /// Only the wrapper nonce feeds the XOR key, so a different nonce must
+    /// Only the wrapper nonce feeds the weak-mask key, so a different nonce must
     /// change it — guarding the nonce-indexing beyond the golden pin.
     #[test]
     fn derive_weak_xor_key_depends_on_nonce() {

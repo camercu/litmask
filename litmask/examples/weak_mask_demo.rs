@@ -9,7 +9,7 @@
 //! nonce, which is statically present from the start of `main()`.
 //!
 //! `weak_mask!` is anti-`strings(1)` ONLY: both the obfuscated bytes
-//! and the XOR key live in the same binary, so a disassembler-equipped
+//! and the weak-mask key live in the same binary, so a disassembler-equipped
 //! attacker recovers the plaintext trivially. The trade-off is right
 //! for non-secret metadata (env var names, default file paths) — not
 //! for actual secrets, which always go through `mask!`.
