@@ -633,6 +633,27 @@ mod tests {
         assert_ne!(external, machine);
     }
 
+    /// Golden vector: pins the External-tier `unlock_key` for fixed
+    /// material. Build seal and runtime both call this KDF, so the
+    /// integration tests stay green when both drift together; only a
+    /// fixed vector catches a changed context string or hash mode, which
+    /// would strand every wrapper already sealed. Unlike the weak-mask
+    /// vector, these bytes come from an independent BLAKE3 (Python
+    /// `blake3`, `derive_key_context="litmask-unlock-v1"`), so the
+    /// context is a literal here, not the constant under test.
+    #[test]
+    fn derive_external_unlock_key_golden_vector() {
+        let expected: [u8; KEY_LEN] = [
+            93, 243, 82, 16, 91, 198, 47, 81, 3, 20, 148, 177, 114, 206, 217, 85, 201, 203, 164,
+            63, 200, 93, 21, 199, 66, 59, 45, 200, 140, 43, 24, 186,
+        ];
+        assert_eq!(
+            derive_external_unlock_key("litmask-unlock-v1", mat(b"operator-supplied-secret")),
+            expected
+        );
+        assert_eq!(EXTERNAL_UNLOCK_DERIVATION_CONTEXT, "litmask-unlock-v1");
+    }
+
     /// Fixed wrapper nonce for the weak-mask key vectors below.
     /// Distinct ascending bytes so a wrong nonce index or rotation amount
     /// produces a visibly different key.
