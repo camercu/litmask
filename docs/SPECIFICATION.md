@@ -536,16 +536,17 @@ see §2.5.4.
 #### §1.6.3 Key encoding
 
 `unlock_key` and `mask_key` are 32 raw bytes internally and are never
-encoded for transport; no derived key is written to disk (§1.7.4).
+encoded for transport. The derived `unlock_key` is never written to disk
+(§1.7.4); `mask_key` reaches only `$OUT_DIR` (§1.7.5).
 `litmask keygen` prints 32 random bytes as **base64url without padding**
 (RFC 4648 §5, 43 characters), the canonical high-entropy form of
-`LITMASK_UNLOCK_KEY` material. That output is material, not a key: every
-consumer feeds it through the KDF below, and the runtime offers no
-constructor that takes a raw 32-byte key.
+`LITMASK_UNLOCK_KEY` material. As unlock material it is not a key: the
+External tier feeds its text through the KDF below, and the runtime offers
+no constructor that takes a raw 32-byte key. As a build seed,
+`LITMASK_RNG_SEED` decodes it to its 32 raw bytes with no KDF (§2.4.1).
 
-External-tier unlock **material** is different: the `EnvVarProvider` /
-`FileProvider` value is **arbitrary-length raw bytes**, not an encoded
-key. A provider strips a single trailing newline (so editor- and
+External-tier unlock **material**, the `EnvVarProvider` / `FileProvider`
+value, is **arbitrary-length raw bytes**, not an encoded key. A provider strips a single trailing newline (so editor- and
 shell-appended newlines do not fork the secret) and normalizes the bytes
 through `UnlockKey::derive` — `unlock_key = KDF("litmask-unlock-v1",
 material)`. There is no encoding step and no upper length constraint on
