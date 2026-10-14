@@ -21,7 +21,7 @@
 //! seed persists only under the debug profile) and resealing the wrapper,
 //! so you'd be running a different binary than the one you grep'd. Pin
 //! `LITMASK_RNG_SEED` if you need a reproducible build across repeated
-//! `cargo run`.
+//! `cargo run`; the seed decrypts every masked string, so keep it secret.
 //!
 //! The fixture is Benjamin Franklin (d. 1790, US public domain),
 //! chosen so the `strings` grep above can't false-positive against std

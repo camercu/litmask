@@ -54,6 +54,8 @@ enum Command {
     ///
     /// `LITMASK_RNG_SEED` pins the build seed for reproducible,
     /// per-customer builds — the same seed produces byte-identical output.
+    /// The seed decrypts every masked string, so keep it as secret as
+    /// the key.
     ///
     /// The role is usage, not format (see `docs/DEPLOYMENT.md`).
     ///

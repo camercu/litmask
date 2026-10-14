@@ -25,7 +25,7 @@ _Avoid_: "user key", "external key", "configuration key".
 
 **Seed**:
 The 32-byte build-time random value at the root of one build's
-derivation tree.
+derivation tree. Key-equivalent: it derives the mask key at every seal tier.
 _Avoid_: "rng seed" in code (it's just "seed"); reserve "RNG seed" for the
 `LITMASK_RNG_SEED` env var name.
 

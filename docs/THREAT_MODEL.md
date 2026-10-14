@@ -73,6 +73,10 @@ runtime key provisioning — the keyless Embedded default recomputes
 `unlock_key` from the embedded nonce. Sourcing the key at runtime (e.g.
 `LITMASK_UNLOCK_KEY` via `EnvVarProvider`) is opt-in through `init!(provider)`.
 
+No configuration protects against a leaked build seed (`LITMASK_RNG_SEED`):
+it derives the `mask_key` directly, whatever the seal tier
+(SPECIFICATION §1.5.2).
+
 ## Explicitly out of scope
 
 The following are **not** threats `litmask` addresses:

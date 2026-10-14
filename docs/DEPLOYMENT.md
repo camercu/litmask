@@ -162,6 +162,16 @@ memory, because litmask's AEAD runs in-process. The provider must reach the
 plaintext material to derive the `unlock_key`, so a pure HSM that never
 exports key material cannot serve as the source directly.
 
+## Reproducible builds (`LITMASK_RNG_SEED`)
+
+`LITMASK_RNG_SEED` pins the build seed, so the same source and seed give
+byte-identical output. Treat the seed as a secret: it derives the
+`mask_key`, so anyone who holds it can decrypt every `mask!` string in
+that build, at every seal tier (spec §1.5.2). Store it like
+`LITMASK_UNLOCK_KEY` and never commit it. Every build also writes a copy
+to its `OUT_DIR`, and a debug build without the variable keeps one in
+`target/debug/litmask_seed.bin`.
+
 ## Recommended release profile
 
 ```toml
