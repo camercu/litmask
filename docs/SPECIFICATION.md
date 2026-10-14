@@ -931,7 +931,7 @@ pub enum InitError {
 pub enum KeyError {
     NotFound,                    // Key source unavailable (env var unset, etc.)
     Permission,                  // Key source unreadable (file permissions)
-    InvalidFormat,               // Key data malformed (wrong length, bad encoding)
+    InvalidFormat,               // Material malformed (empty after trim, custom format check)
     Provider(Box<dyn Error + Send + Sync>),  // Custom provider failure
 }
 ```

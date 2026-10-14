@@ -133,9 +133,10 @@ pub enum KeyError {
     /// current process (file mode disallows read access, ACL denial,
     /// etc.).
     Permission,
-    /// The unlock-key bytes are malformed (wrong length, bad
-    /// encoding, or external material that is empty after the
-    /// trailing-newline trim — an unpopulated secret).
+    /// The unlock material is malformed. Built-in providers return it
+    /// only for material that is empty after the trailing-newline trim
+    /// (an unpopulated secret); a custom provider may also return it
+    /// when its own format check fails.
     InvalidFormat,
     /// The provider's upstream dependency failed (e.g. `machine-uid`
     /// could not read a stable machine identifier on this host).
