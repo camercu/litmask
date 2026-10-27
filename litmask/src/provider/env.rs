@@ -1,7 +1,9 @@
 //! [`EnvVarProvider`] — reads `unlock_key` from a configurable
 //! environment variable. The default reads `LITMASK_UNLOCK_KEY`.
 
-use zeroize::Zeroizing;
+use std::env::VarError;
+
+use crate::internal::{NotUnicode, material_var};
 
 use crate::error::KeyError;
 use crate::key::UnlockKey;
@@ -50,22 +52,16 @@ impl Default for EnvVarProvider {
 
 impl KeyProvider for EnvVarProvider {
     fn unlock_key(&self) -> Result<UnlockKey, KeyError> {
-        parse_env_value(read_env_value(self.name))
+        parse_env_value(std::env::var(self.name))
     }
 }
 
-/// Read the named environment variable and wrap its value so the
-/// underlying heap buffer wipes on drop. The variable holds raw key
-/// material in plaintext; without the [`Zeroizing`] wrapper the buffer
-/// would linger after the framework derives the unlock key.
-fn read_env_value(name: &str) -> Option<Zeroizing<alloc::string::String>> {
-    std::env::var(name).ok().map(Zeroizing::new)
-}
-
-/// Pure parser for an environment-variable value: maps the optional
-/// owned string to the canonical [`KeyError`] surface. `None`
-/// represents "env var unset" and produces [`KeyError::NotFound`];
-/// a value that is empty after the trailing-newline trim produces
+/// Pure parser for an environment-variable read: maps it to the
+/// canonical [`KeyError`] surface. [`material_var`] classifies the read
+/// the same way the build seal does and wraps the value so its buffer
+/// wipes on drop. Unset produces [`KeyError::NotFound`]; set but not
+/// UTF-8 produces [`KeyError::InvalidFormat`] (the build refuses to seal
+/// such a value); a value that is empty after the trailing-newline trim produces
 /// [`KeyError::InvalidFormat`] (an unpopulated secret can never open a
 /// valid seal — `emit()` refuses to seal empty material, §1.6.3); any
 /// other `Some(value)` is normalized into an [`UnlockKey`] via
@@ -74,18 +70,15 @@ fn read_env_value(name: &str) -> Option<Zeroizing<alloc::string::String>> {
 /// trailing newline as part of the derivation, so the env and file
 /// channels agree on one secret without trimming here.
 ///
-/// Takes ownership of a [`Zeroizing<String>`] so the plaintext material
-/// is wiped when this function returns, regardless of which branch
-/// executed.
-///
 /// Extracted as a free fn so tests cover the mapping without mutating
 /// process-wide environment state (the workspace lint
 /// `forbid(unsafe_code)` blocks the `unsafe { std::env::set_var(...) }`
 /// pattern that env-mutation tests would otherwise require).
-fn parse_env_value(value: Option<Zeroizing<alloc::string::String>>) -> Result<UnlockKey, KeyError> {
-    match value {
-        None => Err(KeyError::NotFound),
-        Some(s) => super::derive_nonempty_material(s.as_bytes()),
+fn parse_env_value(read: Result<alloc::string::String, VarError>) -> Result<UnlockKey, KeyError> {
+    match material_var(read) {
+        Ok(None) => Err(KeyError::NotFound),
+        Ok(Some(s)) => super::derive_nonempty_material(s.as_bytes()),
+        Err(NotUnicode) => Err(KeyError::InvalidFormat),
     }
 }
 
@@ -94,10 +87,6 @@ mod tests {
     use super::*;
     use crate::key::UnlockKey;
     use alloc::string::{String, ToString};
-
-    fn z(s: &str) -> Zeroizing<String> {
-        Zeroizing::new(s.to_string())
-    }
 
     #[test]
     fn debug_shows_var_name() {
@@ -113,15 +102,24 @@ mod tests {
     }
 
     #[test]
-    fn read_env_value_returns_zeroizing_string_so_buffer_wipes_on_drop() {
-        // Type-asserts the env-read boundary returns a wiped-on-drop
-        // wrapper rather than a plain String.
-        let _: Option<Zeroizing<String>> = read_env_value("LITMASK_DEFINITELY_NOT_SET_XYZ_42");
+    fn parse_env_value_unset_yields_not_found() {
+        assert!(matches!(
+            parse_env_value(Err(VarError::NotPresent)),
+            Err(KeyError::NotFound)
+        ));
     }
 
+    /// Set but not UTF-8 is malformed material, not an unset variable:
+    /// `NotFound` would send the operator looking for a missing secret.
+    #[cfg(unix)]
     #[test]
-    fn parse_env_value_unset_yields_not_found() {
-        assert!(matches!(parse_env_value(None), Err(KeyError::NotFound)));
+    fn parse_env_value_non_utf8_yields_invalid_format() {
+        use std::os::unix::ffi::OsStringExt;
+        let raw = std::ffi::OsString::from_vec(alloc::vec![b'k', 0xff]);
+        assert!(matches!(
+            parse_env_value(Err(VarError::NotUnicode(raw))),
+            Err(KeyError::InvalidFormat)
+        ));
     }
 
     #[test]
@@ -129,7 +127,7 @@ mod tests {
         // Any value is accepted as raw material and normalized through
         // UnlockKey::derive — no base64url decode, no 32-byte length
         // check. The framework's KDF does the normalizing.
-        let key = parse_env_value(Some(z("any operator secret"))).expect("derives");
+        let key = parse_env_value(Ok("any operator secret".to_string())).expect("derives");
         assert_eq!(
             key,
             UnlockKey::derive(
@@ -145,7 +143,7 @@ mod tests {
     #[test]
     fn parse_env_value_empty_material_yields_invalid_format() {
         assert!(matches!(
-            parse_env_value(Some(z(""))),
+            parse_env_value(Ok(String::new())),
             Err(KeyError::InvalidFormat)
         ));
     }
@@ -154,7 +152,7 @@ mod tests {
     #[test]
     fn parse_env_value_newline_only_material_yields_invalid_format() {
         assert!(matches!(
-            parse_env_value(Some(z("\n"))),
+            parse_env_value(Ok("\n".to_string())),
             Err(KeyError::InvalidFormat)
         ));
     }
@@ -164,8 +162,8 @@ mod tests {
         // An env value carrying a trailing newline derives the same key
         // as the bare secret, so the env and file channels agree on the
         // material for one shared secret.
-        let bare = parse_env_value(Some(z("secret"))).expect("derives");
-        let newlined = parse_env_value(Some(z("secret\n"))).expect("derives");
+        let bare = parse_env_value(Ok("secret".to_string())).expect("derives");
+        let newlined = parse_env_value(Ok("secret\n".to_string())).expect("derives");
         assert_eq!(bare, newlined);
     }
 }

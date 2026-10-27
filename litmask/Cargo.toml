@@ -38,7 +38,7 @@ include = [
 # single-cipher property (§1.5.1, "exactly one cipher per build")
 # pass `--no-default-features` explicitly.
 default = ["std", "chacha20-poly1305"]
-std = []
+std = ["litmask-internal/std"]
 # Test/bench-only hooks (`test_util` module). Off by default and absent
 # from consumer builds; enables resetting the process-global init state
 # so benchmarks can re-measure the one-time first-use unlock and tests

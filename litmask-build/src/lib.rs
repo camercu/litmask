@@ -24,6 +24,7 @@
 //! from the wrapper nonce, and the keyed tiers re-source their material
 //! at runtime.
 
+use std::env::VarError;
 use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -38,11 +39,11 @@ use zeroize::{Zeroize, Zeroizing};
 use litmask_internal::{
     CURRENT_CIPHER, EMBEDDED_UNLOCK_DERIVATION_CONTEXT, EXTERNAL_UNLOCK_DERIVATION_CONTEXT,
     FormatVersion, KEY_ARTIFACT, KEY_LEN, MACHINE_ID_DERIVATION_CONTEXT,
-    MACHINE_ID_SALT_DERIVATION_CONTEXT, MachineId, SEED_ARTIFACT, SealTierTag,
+    MACHINE_ID_SALT_DERIVATION_CONTEXT, MachineId, NotUnicode, SEED_ARTIFACT, SealTierTag,
     TWO_FACTOR_UNLOCK_DERIVATION_CONTEXT, UnlockMaterial, WRAPPER_ARTIFACT, WRAPPER_BODY_LEN,
     WRAPPER_LEN, WRAPPER_PLAINTEXT_LEN, aead_encrypt, assemble_wrapper, base64url,
     derive_embedded_unlock_key, derive_external_unlock_key, derive_machine_id_key,
-    derive_two_factor_unlock_key, nonce_for_wrapper, strip_trailing_newline,
+    derive_two_factor_unlock_key, material_var, nonce_for_wrapper, strip_trailing_newline,
 };
 
 /// The seal tier `emit()` seals, selected purely from which build
@@ -79,26 +80,33 @@ enum SealTier {
 }
 
 impl SealTier {
-    /// Presence-driven selection from the external channel. Reads
-    /// `LITMASK_UNLOCK_KEY` through the same `std::env::var` (UTF-8)
-    /// path the runtime [`EnvVarProvider`] uses, so build and runtime
-    /// agree on the material bytes.
+    /// Presence-driven selection from the key channels.
     fn from_env() -> Self {
-        Self::from_material(
-            std::env::var("LITMASK_UNLOCK_KEY").ok(),
-            std::env::var("LITMASK_MACHINE_ID").ok(),
+        Self::from_reads(
+            std::env::var("LITMASK_UNLOCK_KEY"),
+            std::env::var("LITMASK_MACHINE_ID"),
         )
     }
 
-    /// Pure core of [`SealTier::from_env`]: maps the optional factor
-    /// channels to a tier without touching process state, so the
-    /// presence rule is unit-testable under `forbid(unsafe_code)`.
-    fn from_material(unlock: Option<String>, machine: Option<String>) -> Self {
-        match (unlock, machine) {
+    /// Pure core of [`SealTier::from_env`]: maps the raw channel reads
+    /// to a tier without touching process state, so the presence rule
+    /// is unit-testable under `forbid(unsafe_code)`. Each read goes
+    /// through [`material_var`], the classification the runtime
+    /// [`EnvVarProvider`] shares, so build and runtime agree on the
+    /// material bytes.
+    ///
+    /// # Panics
+    ///
+    /// Panics if a channel is set but not valid UTF-8.
+    fn from_reads(unlock: Result<String, VarError>, machine: Result<String, VarError>) -> Self {
+        match (
+            seal_channel("LITMASK_UNLOCK_KEY", unlock),
+            seal_channel("LITMASK_MACHINE_ID", machine),
+        ) {
             (None, None) => Self::Embedded,
-            (Some(s), None) => Self::External(Zeroizing::new(s)),
-            (None, Some(m)) => Self::Machine(Zeroizing::new(m)),
-            (Some(s), Some(m)) => Self::MachineExternal(Zeroizing::new(m), Zeroizing::new(s)),
+            (Some(s), None) => Self::External(s),
+            (None, Some(m)) => Self::Machine(m),
+            (Some(s), Some(m)) => Self::MachineExternal(m, s),
         }
     }
 
@@ -235,6 +243,22 @@ fn machine_seal_id(env_value: &str) -> MachineId<'_> {
         panic!(
             "LITMASK_MACHINE_ID is not a valid `litmask show-machine-id` token ({e}); \
              capture it with `litmask show-machine-id` on the target host"
+        )
+    })
+}
+
+/// A key channel's value, or `None` when unset.
+///
+/// # Panics
+///
+/// Panics if the channel is set but not valid UTF-8. Reading it as unset
+/// would silently seal the keyless Embedded tier.
+fn seal_channel(name: &str, read: Result<String, VarError>) -> Option<Zeroizing<String>> {
+    material_var(read).unwrap_or_else(|NotUnicode| {
+        panic!(
+            "{name} is set but not valid UTF-8 — litmask reads key material as UTF-8 text; \
+             supply UTF-8 material (e.g. from `litmask keygen`), or unset it to seal the \
+             keyless Embedded tier"
         )
     })
 }
@@ -995,27 +1019,47 @@ mod tests {
     /// Embedded, the external channel selects External, the machine
     /// channel selects Machine.
     #[test]
-    fn from_material_presence_selects_tier() {
+    fn from_reads_presence_selects_tier() {
+        let set = |v: &str| Ok(v.to_string());
+        let unset = || Err(VarError::NotPresent);
         assert_eq!(
-            SealTier::from_material(None, None).tag_kind(),
+            SealTier::from_reads(unset(), unset()).tag_kind(),
             SealTierTag::Embedded,
         );
         assert_eq!(
-            SealTier::from_material(Some("operator secret".to_string()), None).tag_kind(),
+            SealTier::from_reads(set("operator secret"), unset()).tag_kind(),
             SealTierTag::External,
         );
         assert_eq!(
-            SealTier::from_material(None, Some("host-id-abc".to_string())).tag_kind(),
+            SealTier::from_reads(unset(), set("host-id-abc")).tag_kind(),
             SealTierTag::Machine,
         );
         assert_eq!(
-            SealTier::from_material(
-                Some("operator secret".to_string()),
-                Some("host-id-abc".to_string()),
-            )
-            .tag_kind(),
+            SealTier::from_reads(set("operator secret"), set("host-id-abc")).tag_kind(),
             SealTierTag::MachineExternal,
         );
+    }
+
+    #[cfg(unix)]
+    fn not_unicode() -> Result<String, VarError> {
+        use std::os::unix::ffi::OsStringExt;
+        Err(VarError::NotUnicode(OsString::from_vec(vec![b'k', 0xff])))
+    }
+
+    /// A set-but-non-UTF-8 channel must not read as unset: that would
+    /// seal the keyless Embedded tier with no error (fail-open).
+    #[cfg(unix)]
+    #[test]
+    #[should_panic(expected = "LITMASK_UNLOCK_KEY is set but not valid UTF-8")]
+    fn from_reads_rejects_non_utf8_unlock_key() {
+        let _ = SealTier::from_reads(not_unicode(), Err(VarError::NotPresent));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    #[should_panic(expected = "LITMASK_MACHINE_ID is set but not valid UTF-8")]
+    fn from_reads_rejects_non_utf8_machine_id() {
+        let _ = SealTier::from_reads(Err(VarError::NotPresent), not_unicode());
     }
 
     /// §1.1 floor guard: only a *release* build sealed at the Embedded

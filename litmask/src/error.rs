@@ -135,8 +135,9 @@ pub enum KeyError {
     Permission,
     /// The unlock material is malformed. Built-in providers return it
     /// only for material that is empty after the trailing-newline trim
-    /// (an unpopulated secret); a custom provider may also return it
-    /// when its own format check fails.
+    /// (an unpopulated secret) or, from [`EnvVarProvider`](crate::EnvVarProvider),
+    /// an env var set to non-UTF-8 bytes; a custom provider may also
+    /// return it when its own format check fails.
     InvalidFormat,
     /// The provider's upstream dependency failed (e.g. `machine-uid`
     /// could not read a stable machine identifier on this host).

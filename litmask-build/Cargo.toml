@@ -24,7 +24,9 @@ chacha20-poly1305 = ["litmask-internal/chacha20-poly1305"]
 aes-gcm = ["litmask-internal/aes-gcm"]
 
 [dependencies]
-litmask-internal = { workspace = true, default-features = false }
+litmask-internal = { workspace = true, default-features = false, features = [
+  "std",
+] }
 rand_chacha = "0.10"
 rand_core = "0.10"
 getrandom = "0.4"

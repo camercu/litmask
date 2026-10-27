@@ -555,6 +555,13 @@ an empty `LITMASK_UNLOCK_KEY` at build time (an unpopulated CI secret
 expands to an empty string, which would otherwise seal the External
 tier under a key derived from zero bytes).
 
+Through an env var (`LITMASK_UNLOCK_KEY`, `LITMASK_MACHINE_ID`, or an
+`EnvVarProvider` name) the value MUST also be valid UTF-8. `emit()`
+rejects a set but non-UTF-8 value at build time rather than reading it
+as unset, which would silently seal the keyless Embedded tier;
+`EnvVarProvider` reports it as `KeyError::InvalidFormat`, not
+`NotFound`. `FileProvider` material stays arbitrary bytes.
+
 #### §1.6.4 UnlockKey lifecycle
 
 `UnlockKey` is constructed by `KeyProvider::unlock_key()`, used to decrypt

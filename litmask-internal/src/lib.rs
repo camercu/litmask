@@ -13,6 +13,8 @@
 #![no_std]
 
 extern crate alloc;
+#[cfg(feature = "std")]
+extern crate std;
 
 // At least one cipher must be enabled — otherwise the AEAD helpers
 // would have nothing to dispatch to. Catching this at the crate
@@ -42,6 +44,11 @@ pub use kdf::{
     derive_embedded_unlock_key, derive_external_unlock_key, derive_machine_id_key,
     derive_two_factor_unlock_key, derive_weak_xor_key, strip_trailing_newline,
 };
+
+#[cfg(feature = "std")]
+mod material_var;
+#[cfg(feature = "std")]
+pub use material_var::{NotUnicode, material_var};
 
 mod nonce;
 pub use nonce::{nonce_for_call_site, nonce_for_wrapper};
