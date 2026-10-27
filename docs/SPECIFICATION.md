@@ -676,7 +676,7 @@ from `OUT_DIR` (`target/<profile>/` three ancestors up).
 
 #### §1.7.6 Keying workflow
 
-The keying tier is sealed at build time, selected by which build inputs are
+The seal tier is chosen at build time, selected by which build inputs are
 present (presence-driven, §2.4); there is no post-build rebind step and no
 `litmask bind` command. Each tier re-establishes its `unlock_key` at runtime
 without a stored key:
@@ -1278,7 +1278,7 @@ matrix — they may work but are not validated.
 | `README.md` | Project overview, security posture, "what does NOT protect against" callout, the canonical value-proposition comparison table, quick start |
 | `lib.rs` crate docs | API overview, security posture, value-proposition comparison table (references the canonical README copy) |
 | `THREAT_MODEL.md` | Formal threat model including in-scope and out-of-scope attacker capabilities and the init-failure plaintext limitation from §1.9.4 |
-| `DEPLOYMENT.md` | Operational guide per keying tier, recommended release profile, build-time `machine`-tier sealing workflow, sysexits.h code reference |
+| `DEPLOYMENT.md` | Operational guide per seal tier, recommended release profile, build-time `machine`-tier sealing workflow, sysexits.h code reference |
 | Per-API rustdoc | Standard rustdoc on every public item with examples |
 | `MIGRATION.md` | Coverage of moving from `litcrypt` (v1 and v2) and `obfstr`, with side-by-side API comparisons |
 

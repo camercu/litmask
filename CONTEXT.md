@@ -654,7 +654,8 @@ each context through `weak_mask!` so it never lands in the binary.
   stale docs are fixed.
 
 - **"keying tier" vs "seal tier"** — `litmask-internal/src/tier.rs` and
-  `litmask-build` say "keying tier". Resolved: **seal tier**.
+  `litmask-build` said "keying tier". Resolved: **seal tier**; the stale
+  docs are fixed.
 
 - **Uniform seal scope** — ADR-0001 defines it as one `LITMASK_UNLOCK_KEY`;
   the runtime governor also unlocks a graph uniformly sealed at the

@@ -45,7 +45,7 @@ use litmask_internal::{
     derive_two_factor_unlock_key, nonce_for_wrapper, strip_trailing_newline,
 };
 
-/// The keying tier `emit()` seals, selected purely from which build
+/// The seal tier `emit()` seals, selected purely from which build
 /// inputs are present (§2.4, presence-driven).
 enum SealTier {
     /// Keyless floor: the `unlock_key` is derived from the public

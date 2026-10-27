@@ -150,7 +150,7 @@ pub fn mask_stack(input: TokenStream) -> TokenStream {
 ///
 /// There is no bare `init!()`: the keyless **Embedded** tier
 /// self-initializes on the first `mask!()`. The governing forms select the
-/// keying tier:
+/// seal tier:
 ///
 /// - `init!(<provider-expr>)` — `External`, taking any
 ///   `litmask::KeyProvider` value.

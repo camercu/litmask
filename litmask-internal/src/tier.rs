@@ -1,5 +1,5 @@
 //! The build-authoritative seal-tier tag — single source of truth for
-//! the four keying tiers' wire spelling.
+//! the four seal tiers' wire spelling.
 //!
 //! `litmask-build` selects a tier from which key channels are present
 //! and publishes its tag over `cargo:rustc-env=LITMASK_SEAL_TIER`. The
@@ -9,7 +9,7 @@
 //! the crate both already depend on, makes that agreement a compile-time
 //! fact instead of a documented hope.
 
-/// The keying tier a build sealed under, identified by its on-the-wire
+/// The seal tier a build sealed under, identified by its on-the-wire
 /// tag. This is the vocabulary shared between the build seal
 /// (`litmask-build`) and the `init!` form↔tier cross-check
 /// (`litmask-macros`); each crate keeps its own richer enum (secret
