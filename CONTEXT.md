@@ -366,8 +366,9 @@ Unmapped: [`KEY_LEN`] (key-size constant); features `test-util`,
 ### Key hierarchy
 
 - One **seed** per build → derives one **mask key** and all **nonces**.
-  The **unlock key** is nonce-derived (Embedded tier) or provider-supplied,
-  not seed-derived.
+  The **unlock key** is nonce-derived (Embedded tier; the wrapper nonce
+  itself comes from the seed) or provider-supplied, never drawn from the
+  seed's ChaCha20 stream.
 - The **mask key** is the first 32 bytes of a ChaCha20 RNG seeded with
   the **seed**, so a leaked seed yields the mask key.
 - One **mask key** per build → encrypts every per-call-site **blob**
