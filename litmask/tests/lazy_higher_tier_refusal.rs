@@ -77,7 +77,7 @@ fn lazy_init_on_higher_tier_aborts_with_init_ordering_diagnostic() {
 
     assert!(
         !out.status.success(),
-        "an external-sealed build with no init!() must abort on the first mask!()"
+        "an external-sealed build with no init! must abort on the first mask!()"
     );
     assert!(
         !stdout.contains(CANARY),

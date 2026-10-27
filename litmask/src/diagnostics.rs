@@ -33,7 +33,7 @@ fn init_hint(err: &InitError) -> &'static str {
         InitError::Decryption => {
             "the runtime-sourced key did not open the build-sealed wrapper — provider \
              material, machine id, or init! form disagrees with the tier this build \
-             was sealed under; under a governing init!() this also means a transitive \
+             was sealed under; under a governing init!(...) this also means a transitive \
              masking crate was sealed under different material (a non-uniform seal)"
         }
         InitError::UnsupportedFormat => {
@@ -64,7 +64,7 @@ pub(crate) fn init_failure(err: &InitError) -> ! {
 pub(crate) fn lazy_init_wrong_tier(tier: &str) -> ! {
     #[cfg(debug_assertions)]
     panic!(
-        "litmask: a mask!() reached the runtime before init!() — this build is sealed \
+        "litmask: a mask!() reached the runtime before init!(...) — this build is sealed \
          `{tier}` (above the Embedded floor), so it must call the matching init!(...) form \
          before the first mask!()"
     );
@@ -233,8 +233,23 @@ mod tests {
     #[test]
     fn lazy_init_wrong_tier_names_ordering_and_tier() {
         let msg = panic_message(|| lazy_init_wrong_tier("external"));
-        assert!(msg.contains("before init!()"));
+        assert!(msg.contains("before init!(...)"));
         assert!(msg.contains("external"));
         assert_ne!(msg, init_hint(&InitError::Decryption));
+    }
+
+    /// Bare `init!()` is a removed form; a diagnostic that spells it
+    /// sends the operator to the one call that does not compile.
+    #[test]
+    fn diagnostics_never_name_removed_bare_init() {
+        let messages = [
+            init_hint(&InitError::KeyProvider(KeyError::NotFound)).to_string(),
+            init_hint(&InitError::Decryption).to_string(),
+            init_hint(&InitError::UnsupportedFormat).to_string(),
+            panic_message(|| lazy_init_wrong_tier("external")),
+        ];
+        for msg in messages {
+            assert!(!msg.contains("init!()"), "{msg}");
+        }
     }
 }
