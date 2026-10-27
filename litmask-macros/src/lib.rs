@@ -399,8 +399,10 @@ pub fn mask_format(input: TokenStream) -> TokenStream {
 /// decodes back to `&'static str` on first runtime access and caches the
 /// result for the program's lifetime.
 ///
-/// `weak_mask!()` is the **only** masking macro that works before
-/// `init!` has run. Use it **exclusively** for bootstrap-phase
+/// Above the Embedded floor, `weak_mask!()` is the **only** masking
+/// macro that works before the governing `init!` has run (at the
+/// Embedded tier `mask!` unlocks lazily and needs no `init!`). Use it
+/// **exclusively** for bootstrap-phase
 /// strings that must be readable before the wrapper's mask key is in
 /// the mask-key cache — env-var names, default file paths, and other
 /// non-secret metadata that the provider needs during init.
