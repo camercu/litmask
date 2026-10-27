@@ -141,7 +141,7 @@ macro_rules! __govern_machine_call {
 }
 
 /// Internal dispatch for `init!(bind_to_machine + <provider>)` expansion. Like
-/// [`__govern_machine_call!`](crate::__govern_machine_call), the MachineExternal seal tier is chosen at
+/// [`__govern_machine_call!`](crate::__govern_machine_call), the `MachineExternal` seal tier is chosen at
 /// build time by env-var presence, independent of this crate's
 /// `machine-id` feature, so the form↔tier cross-check can pass while the
 /// feature is off. This guard turns that case into a directed message
