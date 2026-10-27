@@ -2,8 +2,9 @@
 # failure test (`litmask/tests/init_tier_check_e2e.rs`). Its build.rs
 # deliberately does NOT run `litmask_build::emit()` (it only declares
 # rerun-if-env-changed for cache correctness), so `LITMASK_SEAL_TIER` is
-# absent — the `init!(bind_to_machine)` in `main.rs` then emits the §1.9.6 "unset"
-# compile error the test asserts. The empty `[workspace]` table detaches
+# absent — the `init!(bind_to_machine)` in `main.rs` then emits the §1.9.6
+# `init! tier-mismatch` compile error (detail: `LITMASK_SEAL_TIER is unset`)
+# the test asserts. The empty `[workspace]` table detaches
 # it from the parent litmask workspace.
 [workspace]
 

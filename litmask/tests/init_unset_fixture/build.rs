@@ -1,6 +1,7 @@
 //! Intentionally does NOT run `litmask_build::emit()`, so
 //! `LITMASK_SEAL_TIER` stays unset and the `init!` in `main.rs` must
-//! emit the §1.9.6 "unset" compile error.
+//! emit the §1.9.6 `init! tier-mismatch` compile error (detail:
+//! `LITMASK_SEAL_TIER is unset`).
 //!
 //! The `rerun-if-env-changed` line makes cargo treat `LITMASK_SEAL_TIER`
 //! as a tracked input to this crate's compilation. A proc-macro's
