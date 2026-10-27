@@ -1,7 +1,7 @@
 //! End-to-end exercise of the **`MachineExternal` tier** (§2.3).
 //!
 //! A standalone fixture crate (`tests/machine_external_fixture/`) runs
-//! `litmask_build::emit()` in its own `build.rs` and calls the two-factor
+//! `litmask_build::emit()` in its own `build.rs` and calls the MachineExternal
 //! `init!(bind_to_machine + <provider>)` form. Building it with BOTH
 //! `LITMASK_MACHINE_ID` and `LITMASK_UNLOCK_KEY` set seals the
 //! `machine_external` tier: the build finishes each factor key
