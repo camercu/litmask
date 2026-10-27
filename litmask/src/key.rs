@@ -20,8 +20,7 @@ use crate::internal::{KEY_LEN, UnlockMaterial};
 ///
 /// Every seal tier seals under a KDF output and no litmask tool emits
 /// one, so a caller holds material, never a finished key: the only public
-/// constructor is [`UnlockKey::derive`] (plus [`UnlockKey::compose`] for
-/// the `MachineExternal` tier).
+/// constructor is [`UnlockKey::derive`].
 ///
 /// # Examples
 ///
@@ -109,8 +108,12 @@ impl UnlockKey {
     /// `strings(1)` in user binaries; it MUST decode to
     /// `litmask_internal::TWO_FACTOR_UNLOCK_DERIVATION_CONTEXT` (pinned by
     /// the `compose_weak_mask_literal_matches_const` test).
+    // Only the `machine-id` governor calls it; compiled in every feature
+    // set so its unit tests and the visibility trybuild fixture see one
+    // signature.
+    #[cfg_attr(not(feature = "machine-id"), allow(dead_code))]
     #[must_use]
-    pub fn compose(machine: &Self, external: &Self) -> Self {
+    pub(crate) fn compose(machine: &Self, external: &Self) -> Self {
         Self(crate::internal::derive_two_factor_unlock_key(
             crate::weak_mask!("litmask-2fa-v1"),
             &machine.0,
