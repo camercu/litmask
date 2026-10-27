@@ -343,7 +343,7 @@ transitive masking library's first `mask!()` fires.
 | Supply an unlock key | Key supplied; key error | | `KeyProvider::unlock_key`, `EnvVarProvider`, `FileProvider` |
 | Unmask a literal | Plaintext returned | AEAD decryption (RFC 5116) | each `mask!` family expansion |
 | | Wrapper lazily unlocked | lazy initialization | first `mask!()` per wrapper |
-| | Unlock refused: non-Embedded seal, no governor (panic) | | init-ordering diagnostic |
+| | Unlock refused: non-Embedded seal, no governing provider (panic) | | init-ordering diagnostic |
 | | Blob decryption failed — tamper or wrong key (panic) | AEAD authentication failure | bare `panic!()` in release |
 | | Decrypted bytes not valid UTF-8 / C string (panic) | | profile-split diagnostics |
 | | Second masking crate refused under `no_std` (panic) | | `extra_masking_crate_no_std` |
@@ -353,8 +353,8 @@ Views: [`InitError::sysexit_code`], `EnvVarProvider::var_name`, the
 `decryption_failed`, `unsupported_format`, …).
 Automations: first `mask!()` on an uncached wrapper → lazy unlock;
 governing provider installed → lazy unlock consults it for every wrapper;
-no governor + Embedded tag → unlock through `EmbeddedProvider`; no
-governor + any other tag → refuse; [`KeyError`] → `InitError::KeyProvider`;
+no governing provider + Embedded tag → unlock through
+`EmbeddedProvider`; no governing provider + any other tag → refuse; [`KeyError`] → `InitError::KeyProvider`;
 [`EmptyMaterial`] → `KeyError::InvalidFormat`.
 
 Unmapped: [`KEY_LEN`] (key-size constant); features `test-util`,
@@ -460,25 +460,25 @@ each context through `weak_mask!` so it never lands in the binary.
   `init!(<provider>)` takes any **key provider** and unlocks an
   **External** seal; the `init!(bind_to_machine)` keyword form unlocks a
   **Machine** seal; `init!(bind_to_machine + <provider>)` unlocks the
-  **MachineExternal** seal. The keyless **Embedded** seal
-  self-initializes on the first `mask!()`. Any form↔tier mismatch is a
+  **MachineExternal** seal. The keyless **Embedded** seal unlocks by
+  **lazy unlock** on the first `mask!()`. Any form↔tier mismatch is a
   `compile_error!`. There is no bare `init!()`.
 - `init!` returns `Result<(), InitError>`. The first governing `init!`
   wins; a later one is a no-op.
 - **Lazy unlock** rule: on the first `mask!()` for an uncached
   **wrapper**, an installed **governing provider** supplies the key
-  regardless of tier; otherwise only Embedded wrappers self-unlock
-  keyless, and any other tier refuses (panics), naming the ordering bug.
+  regardless of tier; otherwise only Embedded wrappers unlock keyless,
+  and any other tier refuses (panics), naming the ordering bug.
 - A **key provider** supplies the **unlock key** at runtime; the host's
   governing `init!(...)` — or, on an Embedded-sealed build, the first
-  `mask!()` call (lazy init) — invokes it.
+  `mask!()` call (**lazy unlock**) — invokes it.
 - Public built-in providers: [`EnvVarProvider`] (env var, default
   `LITMASK_UNLOCK_KEY`) and [`FileProvider`] (path). The keyless default
   and the machine-ID binding are backed by `pub(crate)` providers —
   `EmbeddedProvider` (recomputes the **unlock key** from the wrapper's
   cleartext **nonce**) and the machine-ID provider (`MachineIdProvider`) —
   reachable only through the tier machinery (`init!(bind_to_machine)`, or
-  first-`mask!()` lazy init for Embedded), never named in downstream code.
+  **lazy unlock** for Embedded), never named in downstream code.
 - **Build helper** steps: generate the **seed**, derive the **mask key**
   and **nonces**, establish the **unlock key** for the tier
   (nonce-derived for Embedded, provider- or machine-sourced above it),
@@ -548,17 +548,17 @@ each context through `weak_mask!` so it never lands in the binary.
   crate, replacing the single set-once mask-key cell so multiple masking
   crates coexist in one binary. Under `no_std` it holds one entry: one
   masking crate per `no_std` binary.
-- **Transparent masking**: each self-unlocks at the Embedded floor via
-  lazy init.
+- **Transparent masking**: each masking crate unlocks at the Embedded
+  floor by **lazy unlock**.
 - **Governed masking**: one **governing provider** + **uniform seal** open
   every **wrapper** in the graph, overriding their default Embedded lazy
   unlock.
 - When a **governing provider** is installed, the lazy unlock path
   consults it for every **wrapper** regardless of tier; otherwise only
-  Embedded wrappers self-unlock keyless.
+  Embedded wrappers unlock keyless.
 - A **uniform seal** arises from one build environment: one
   `LITMASK_UNLOCK_KEY` reaches every crate's `emit()` (External), or one
-  `LITMASK_MACHINE_ID` does (Machine, where the governor re-derives the
+  `LITMASK_MACHINE_ID` does (Machine, where the **governing provider** re-derives the
   machine factor from each wrapper's own nonce).
 - **Govern** sits alongside **seal** (build fixes the key regime) and
   **bind** (machine factor).
@@ -584,7 +584,7 @@ each context through `weak_mask!` so it never lands in the binary.
 > **Domain expert:** "Then every crate's `emit()` **seals** the **External** tier under that **unlock material** — a **uniform seal**. The host calls `init!(provider)` once, which installs the **governing provider**, and one key opens every wrapper: **governed masking**."
 >
 > **Dev:** "What if a transitive `mask!()` fires before the host's `init!`?"
-> **Domain expert:** "No governor and a non-Embedded `LITMASK_SEAL_TIER` tag: lazy unlock refuses and panics, naming the ordering bug. In release that panic is bare — the **profile split**."
+> **Domain expert:** "No governing provider and a non-Embedded `LITMASK_SEAL_TIER` tag: lazy unlock refuses and panics, naming the ordering bug. In release that panic is bare — the **profile split**."
 >
 > **Dev:** "Is `weak_mask!` a cheaper `mask!` for hot paths?"
 > **Domain expert:** "No. It XORs against the **weak-mask key**, which anyone with the binary can derive. Use it only for **bootstrap strings**, like the env-var name your **key provider** reads."
@@ -659,7 +659,7 @@ each context through `weak_mask!` so it never lands in the binary.
   docs are fixed.
 
 - **Uniform seal scope** — ADR-0001 defines it as one `LITMASK_UNLOCK_KEY`;
-  the runtime governor also unlocks a graph uniformly sealed at the
+  the runtime governing provider also unlocks a graph uniformly sealed at the
   **Machine** tier. Resolved: definition widened to "same tier, same
   factors".
 
