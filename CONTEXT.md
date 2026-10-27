@@ -674,8 +674,8 @@ each context through `weak_mask!` so it never lands in the binary.
   **weak-mask key**.
 
 - **`UnlockKey::from_base64url`** — public, documented as "the canonical
-  user-facing API", but every seal `emit()` produces is a KDF output, so a
-  raw key from this constructor cannot open any wrapper; SPEC §1.6.3 pairs
+  user-facing API", but every seal `emit()` produces is a KDF output and
+  no litmask tool emits one, so a caller held material, not a key; SPEC §1.6.3 pairs
   it with `keygen` output, which is material, not a key. Resolved:
   removed; `UnlockKey::derive` is the public constructor.
 

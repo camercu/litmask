@@ -18,10 +18,10 @@ use crate::internal::{KEY_LEN, UnlockMaterial};
 /// Equality comparison is constant-time (branchless XOR-chunk
 /// accumulation) to prevent timing side-channels.
 ///
-/// Every seal tier seals under a KDF output, so the only public
+/// Every seal tier seals under a KDF output and no litmask tool emits
+/// one, so a caller holds material, never a finished key: the only public
 /// constructor is [`UnlockKey::derive`] (plus [`UnlockKey::compose`] for
-/// the `MachineExternal` tier): a caller cannot hand in raw bytes that no
-/// build seal could ever match.
+/// the `MachineExternal` tier).
 ///
 /// # Examples
 ///
@@ -59,9 +59,9 @@ impl Eq for UnlockKey {}
 
 impl UnlockKey {
     /// Wrap an already-derived 32-byte key, e.g. from `EmbeddedProvider`
-    /// (nonce-derived) and `MachineIdProvider`. Crate-private: outside
-    /// callers go through a KDF ([`UnlockKey::derive`]), because raw
-    /// bytes never match a build seal.
+    /// (nonce-derived) and `MachineIdProvider`. Crate-private: no litmask
+    /// tool emits a derived key, so outside callers hold material, not
+    /// keys, and go through the KDF ([`UnlockKey::derive`]).
     pub(crate) fn from_raw(bytes: [u8; KEY_LEN]) -> Self {
         Self(bytes)
     }
