@@ -59,32 +59,17 @@ fn fixture_manifest() -> PathBuf {
     workspace_root().join("litmask/tests/machine_fixture/Cargo.toml")
 }
 
-fn cargo() -> std::ffi::OsString {
-    std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into())
-}
-
 /// Build the fixture crate sealed under `machine_id` and return the path
-/// to the produced binary. The fixture's own workspace puts the binary at
-/// a predictable `target/debug/<name>` under the fixture dir.
+/// to the produced binary.
 ///
 /// `LITMASK_MACHINE_ID` is part of the build's rerun key, so re-invoking
 /// with a different id reseals the wrapper under the new id.
 fn build_sealed_fixture(machine_id: &str) -> PathBuf {
-    let manifest = fixture_manifest();
-    let status = Command::new(cargo())
-        .args(["build", "--manifest-path"])
-        .arg(&manifest)
-        .env(MACHINE_ID_VAR, machine_id)
-        .status()
-        .expect("invoke cargo build for the machine fixture");
-    assert!(status.success(), "machine fixture failed to build");
-
-    let bin = manifest
-        .parent()
-        .expect("fixture manifest has a parent dir")
-        .join("target/debug/litmask_machine_fixture");
-    assert!(bin.exists(), "expected fixture binary at {}", bin.display());
-    bin
+    common::build_fixture(
+        &fixture_manifest(),
+        "litmask_machine_fixture",
+        &[(MACHINE_ID_VAR, machine_id)],
+    )
 }
 
 /// Run the sealed fixture binary and return `(success, stdout)`. The

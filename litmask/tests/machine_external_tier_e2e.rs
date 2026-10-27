@@ -72,31 +72,16 @@ fn fixture_manifest() -> PathBuf {
     workspace_root().join("litmask/tests/machine_external_fixture/Cargo.toml")
 }
 
-fn cargo() -> std::ffi::OsString {
-    std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into())
-}
-
 /// Build the fixture crate sealed under `(machine_id, material)` and
 /// return the path to the produced binary. Both vars are part of the
 /// build's rerun key, so re-invoking with a different pair reseals the
 /// wrapper under the new composition.
 fn build_sealed_fixture(machine_id: &str, material: &str) -> PathBuf {
-    let manifest = fixture_manifest();
-    let status = Command::new(cargo())
-        .args(["build", "--manifest-path"])
-        .arg(&manifest)
-        .env(MACHINE_ID_VAR, machine_id)
-        .env(MATERIAL_VAR, material)
-        .status()
-        .expect("invoke cargo build for the machine_external fixture");
-    assert!(status.success(), "machine_external fixture failed to build");
-
-    let bin = manifest
-        .parent()
-        .expect("fixture manifest has a parent dir")
-        .join("target/debug/litmask_machine_external_fixture");
-    assert!(bin.exists(), "expected fixture binary at {}", bin.display());
-    bin
+    common::build_fixture(
+        &fixture_manifest(),
+        "litmask_machine_external_fixture",
+        &[(MACHINE_ID_VAR, machine_id), (MATERIAL_VAR, material)],
+    )
 }
 
 /// Run the sealed fixture binary with `material` supplied as the runtime

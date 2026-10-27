@@ -41,28 +41,14 @@ fn fixture_manifest() -> PathBuf {
     workspace_root().join("litmask/tests/lazy_higher_tier_fixture/Cargo.toml")
 }
 
-fn cargo() -> std::ffi::OsString {
-    std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into())
-}
-
 /// Build the fixture sealed at the `external` tier (debug profile) and
 /// return the path to the produced binary.
 fn build_sealed_fixture() -> PathBuf {
-    let manifest = fixture_manifest();
-    let status = Command::new(cargo())
-        .args(["build", "--manifest-path"])
-        .arg(&manifest)
-        .env("LITMASK_UNLOCK_KEY", SEALED_MATERIAL)
-        .status()
-        .expect("invoke cargo build for the lazy-higher-tier fixture");
-    assert!(status.success(), "lazy-higher-tier fixture failed to build");
-
-    let bin = manifest
-        .parent()
-        .expect("fixture manifest has a parent dir")
-        .join("target/debug/litmask_lazy_higher_tier_fixture");
-    assert!(bin.exists(), "expected fixture binary at {}", bin.display());
-    bin
+    common::build_fixture(
+        &fixture_manifest(),
+        "litmask_lazy_higher_tier_fixture",
+        &[("LITMASK_UNLOCK_KEY", SEALED_MATERIAL)],
+    )
 }
 
 #[test]

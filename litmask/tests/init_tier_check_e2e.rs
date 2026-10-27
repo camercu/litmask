@@ -18,14 +18,10 @@
 //! dir. Both builds are EXPECTED TO FAIL — the test asserts the compiler
 //! rejected them and named the right §1.9.6 cause.
 
-use std::process::{Command, Output};
+use std::process::Output;
 
 mod common;
 use common::workspace_root;
-
-fn cargo() -> std::ffi::OsString {
-    std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into())
-}
 
 /// Build the fixture at `manifest_rel` with the given extra env, return
 /// the raw `Output`. No `assert!(success)` — every caller here expects a
@@ -40,8 +36,7 @@ fn cargo() -> std::ffi::OsString {
 /// under.
 fn build_fixture(manifest_rel: &str, env: &[(&str, &str)]) -> Output {
     let manifest = workspace_root().join(manifest_rel);
-    let mut cmd = Command::new(cargo());
-    cmd.args(["build", "--manifest-path"]).arg(&manifest);
+    let mut cmd = common::fixture_build_command(&manifest);
     for var in [
         "LITMASK_SEAL_TIER",
         "LITMASK_UNLOCK_KEY",

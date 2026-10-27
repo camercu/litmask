@@ -77,25 +77,55 @@ pub const CANARY: &str = "external-tier-roundtrip-canary-9f3a2c";
 /// read for the external fixture.
 pub const MATERIAL_VAR: &str = "LITMASK_UNLOCK_KEY";
 
-/// Build the external fixture sealed under `material`; return the produced
-/// binary path. The fixture's own workspace puts the binary at a
-/// predictable `target/debug/<name>`, so no `--message-format=json` parse
-/// is needed to locate it.
-pub fn build_sealed_fixture(material: &str) -> PathBuf {
-    let manifest = fixture_manifest();
-    let status = Command::new(cargo())
-        .args(["build", "--manifest-path"])
-        .arg(&manifest)
-        .env(MATERIAL_VAR, material)
+/// `cargo build` (debug) for a standalone fixture crate, pinned to the
+/// fixture's own `target/` even when `CARGO_TARGET_DIR` is set. Fixtures
+/// seal under env vars, so sharing a target dir would reseal litmask's own
+/// build there; the pin is also where [`build_fixture`] finds the binary.
+pub fn fixture_build_command(manifest: &Path) -> Command {
+    let dir = manifest
+        .parent()
+        .expect("fixture manifest has a parent dir");
+    let mut cmd = Command::new(cargo());
+    cmd.args(["build", "--manifest-path"])
+        .arg(manifest)
+        .arg("--target-dir")
+        .arg(dir.join("target"));
+    cmd
+}
+
+/// Build the fixture at `manifest` with `env` set; return binary `bin`.
+pub fn build_fixture(manifest: &Path, bin: &str, env: &[(&str, &str)]) -> PathBuf {
+    let mut cmd = fixture_build_command(manifest);
+    cmd.envs(env.iter().copied());
+    let status = cmd
         .status()
-        .expect("invoke cargo build for the external fixture");
-    assert!(status.success(), "external fixture failed to build");
-    let bin = manifest
+        .unwrap_or_else(|e| panic!("invoke cargo build for {}: {e}", manifest.display()));
+    assert!(
+        status.success(),
+        "fixture {} failed to build",
+        manifest.display()
+    );
+    let path = manifest
         .parent()
         .expect("fixture manifest has a parent dir")
-        .join("target/debug/litmask_external_fixture");
-    assert!(bin.exists(), "expected fixture binary at {}", bin.display());
-    bin
+        .join("target/debug")
+        .join(bin);
+    assert!(
+        path.exists(),
+        "expected fixture binary at {}",
+        path.display()
+    );
+    path
+}
+
+/// Build the external fixture sealed under `material`; return the produced
+/// binary path.
+pub fn build_sealed_fixture(material: &str) -> PathBuf {
+    build_fixture(
+        &fixture_manifest(),
+        "litmask_external_fixture",
+        &[(MATERIAL_VAR, material)],
+    )
 }
 
 /// Run the sealed fixture with `material` supplied via the env channel;
@@ -134,13 +164,32 @@ impl Profile {
     }
 }
 
+/// The workspace's target dir as cargo resolves it (`CARGO_TARGET_DIR`,
+/// `build.target-dir`, or the default `target/`), so example paths follow
+/// wherever `build_example` actually wrote.
+pub fn target_dir() -> PathBuf {
+    static DIR: OnceLock<PathBuf> = OnceLock::new();
+    DIR.get_or_init(|| {
+        let out = Command::new(cargo())
+            .args(["metadata", "--no-deps", "--format-version", "1"])
+            .current_dir(workspace_root())
+            .output()
+            .expect("invoke cargo metadata");
+        assert!(out.status.success(), "cargo metadata failed");
+        let meta: serde_json::Value =
+            serde_json::from_slice(&out.stdout).expect("cargo metadata emits JSON");
+        PathBuf::from(
+            meta["target_directory"]
+                .as_str()
+                .expect("cargo metadata has target_directory"),
+        )
+    })
+    .clone()
+}
+
 /// Path to an example binary under the given profile.
 pub fn example_path(name: &str, profile: Profile) -> PathBuf {
-    workspace_root()
-        .join("target")
-        .join(profile.dir())
-        .join("examples")
-        .join(name)
+    target_dir().join(profile.dir()).join("examples").join(name)
 }
 
 /// Build one example by name in the given profile, panicking with a
