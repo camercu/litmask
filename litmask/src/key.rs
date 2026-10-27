@@ -73,10 +73,9 @@ impl UnlockKey {
     /// KDF, so build and runtime agree.
     ///
     /// The material is the `LITMASK_UNLOCK_KEY` value the build was sealed
-    /// with, byte for byte. For `litmask keygen` output that is the
-    /// 43-character text itself: base64url-decoding it first yields a
-    /// different key, and the wrapper will not open (the text path is
-    /// pinned by `tests/keygen_external_roundtrip.rs`).
+    /// with, after the single-trailing-newline trim. For `litmask keygen`
+    /// output that is the 43-character text itself, not its base64url
+    /// decoding (pinned by `tests/keygen_external_roundtrip.rs`).
     ///
     /// Takes an [`UnlockMaterial`], so the non-empty guarantee and the
     /// single-trailing-newline normalization are already applied at its
