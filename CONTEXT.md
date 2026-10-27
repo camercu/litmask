@@ -293,7 +293,7 @@ Scenario: `LITMASK_UNLOCK_KEY="$(litmask keygen)" cargo build --release`.
 
 | Command | Events | Standard name | Code |
 |---|---|---|---|
-| Seal the build | Seed sourced (env, persisted, or fresh); seal tier selected; wrapper sealed; artifacts written to `OUT_DIR` | key wrapping (NIST SP 800-38F); envelope encryption | `litmask_build::emit()` |
+| Seal the build | Seed sourced (env, persisted, or fresh); seal tier selected; wrapper sealed; artifacts written to `OUT_DIR` | key wrapping (AEAD-based, not NIST SP 800-38F KW); envelope encryption | `litmask_build::emit()` |
 | | Seal tier published | Cargo `rustc-env` directive | `cargo:rustc-env=LITMASK_SEAL_TIER=<tag>` |
 | | Embedded-floor warning emitted (release only) | Cargo `cargo:warning` | `embedded_floor_warning` |
 | | Empty material refused (build panic) | | [`EmptyMaterial`] → `emit()` panic |
@@ -336,7 +336,7 @@ transitive masking library's first `mask!()` fires.
 
 | Command | Events | Standard name | Code |
 |---|---|---|---|
-| Govern the graph | Governing provider installed (first wins; a repeat is a no-op); host wrapper unlocked | key unwrapping (NIST SP 800-38F) | `init!(provider)`, `init!(bind_to_machine)`, `init!(bind_to_machine + provider)` |
+| Govern the graph | Governing provider installed (first wins; a repeat is a no-op); host wrapper unlocked | key unwrapping (AEAD-based) | `init!(provider)`, `init!(bind_to_machine)`, `init!(bind_to_machine + provider)` |
 | | Unlock key not found (78); permission denied (77); invalid format (65); upstream provider failed (69) | sysexits `EX_CONFIG`, `EX_NOPERM`, `EX_DATAERR`, `EX_UNAVAILABLE` | `InitError::KeyProvider(KeyError::{NotFound, Permission, InvalidFormat, Provider})` |
 | | Wrapper decryption failed — wrong key or tamper (65) | AEAD authentication failure; sysexits `EX_DATAERR` | `InitError::Decryption` |
 | | Unknown format version (70) | sysexits `EX_SOFTWARE` | `InitError::UnsupportedFormat` |
