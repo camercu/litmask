@@ -469,7 +469,7 @@ All cipher choices are AEAD. Tampering with any ciphertext (including the
 encrypted `mask_key` wrapper) produces an authentication failure during
 decryption. The runtime panics with a tampering-detected error when this
 occurs at a `mask!()` call site (per §1.9.5), or returns
-`InitError::Decryption` when it occurs during `init!()` (per §1.9.2).
+`InitError::Decryption` when it occurs during `init!` (per §1.9.2).
 
 #### §1.5.5 Per-string KDF — rejected
 
@@ -558,7 +558,7 @@ tier under a key derived from zero bytes).
 #### §1.6.4 UnlockKey lifecycle
 
 `UnlockKey` is constructed by `KeyProvider::unlock_key()`, used to decrypt
-`mask_key` during `init!()`, and dropped immediately after. The decrypted
+`mask_key` during `init!`, and dropped immediately after. The decrypted
 `mask_key` is held in the per-wrapper mask-key cache for the program
 lifetime.
 

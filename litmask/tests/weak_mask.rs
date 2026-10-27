@@ -1,7 +1,7 @@
 //! Integration tests for the public `weak_mask!()` macro — the
 //! pre-unlock obfuscation path for bootstrap-phase strings.
 //!
-//! These tests deliberately do NOT call `init!()`: `weak_mask!` must
+//! These tests deliberately do NOT call `init!`: `weak_mask!` must
 //! decode independently of the AEAD runtime, using only the wrapper
 //! bytes baked into the binary at compile time.
 //!

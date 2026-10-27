@@ -108,7 +108,7 @@ write.
 `litmask` composes across a dependency graph. The rule for **library
 authors** is one line:
 
-> **If your crate uses `litmask` internally, never call `init!()` — just
+> **If your crate uses `litmask` internally, never call `init!` — just
 > mask your strings (`mask!`, `mask_env!`, …).** Unlocking is the _host
 > binary's_ job, not the library's.
 

@@ -81,8 +81,8 @@ stored.
 | **Governed masking** | the host links masking libraries | one governing `init!(provider)` + a uniform seal unlocks the whole graph |
 
 > **Convention for library authors:** if your crate uses litmask
-> internally, **never call `init!()` — only `mask!()`.** Unlocking is the
-> host binary's concern. A library that calls `init!()` (or masks in a
+> internally, **never call `init!` — only `mask!()`.** Unlocking is the
+> host binary's concern. A library that calls `init!` (or masks in a
 > `static`/constructor) seizes governance from the host and is a bug.
 
 ## Map of the docs

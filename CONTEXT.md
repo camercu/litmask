@@ -543,7 +543,7 @@ each context through `weak_mask!` so it never lands in the binary.
   crate (**self-masking**) or merely link **masking libraries**
   (**transparent masking**).
 - A **masking library** relies on lazy unlock only, never calling
-  `init!()` (ADR-0001).
+  `init!` (ADR-0001).
 - The **mask-key cache** holds one decrypted **mask key** per masking
   crate, replacing the single set-once mask-key cell so multiple masking
   crates coexist in one binary. Under `no_std` it holds one entry: one

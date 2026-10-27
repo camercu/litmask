@@ -1,7 +1,7 @@
 //! Integration tests for `weak_mask!(b"...")` — pre-unlock byte
 //! string obfuscation returning `&'static [u8]`.
 //!
-//! Mirrors `weak_mask.rs` test structure. Does NOT call `init!()`
+//! Mirrors `weak_mask.rs` test structure. Does NOT call `init!`
 //! — `weak_mask!` must decode independently of the AEAD runtime.
 
 use litmask::weak_mask;
