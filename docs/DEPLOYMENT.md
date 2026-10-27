@@ -170,7 +170,10 @@ byte-identical output. Treat the seed as a secret: it derives the
 that build, at every seal tier (spec §1.5.2). Store it like
 `LITMASK_UNLOCK_KEY` and never commit it. Every build also writes a copy
 to its `OUT_DIR`, and a debug build without the variable keeps one in
-`target/debug/litmask_seed.bin`.
+`target/<profile>/litmask_seed.bin` (`target/<triple>/<profile>/` under
+`--target`). The same `OUT_DIR` holds the plaintext `mask_key`
+(`litmask_key.bin`), so treat a build's whole `target/` directory as
+secret: never cache or publish it, CI caches included.
 
 ## Recommended release profile
 
