@@ -100,8 +100,16 @@ impl SealTier {
     /// Panics if a channel is set but not valid UTF-8.
     fn from_reads(unlock: Result<String, VarError>, machine: Result<String, VarError>) -> Self {
         match (
-            seal_channel("LITMASK_UNLOCK_KEY", unlock),
-            seal_channel("LITMASK_MACHINE_ID", machine),
+            seal_channel(
+                "LITMASK_UNLOCK_KEY",
+                "supply UTF-8 material (e.g. from `litmask keygen`)",
+                unlock,
+            ),
+            seal_channel(
+                "LITMASK_MACHINE_ID",
+                "supply the token `litmask show-machine-id` prints on the target host",
+                machine,
+            ),
         ) {
             (None, None) => Self::Embedded,
             (Some(s), None) => Self::External(s),
@@ -253,12 +261,15 @@ fn machine_seal_id(env_value: &str) -> MachineId<'_> {
 ///
 /// Panics if the channel is set but not valid UTF-8. Reading it as unset
 /// would silently seal the keyless Embedded tier.
-fn seal_channel(name: &str, read: Result<String, VarError>) -> Option<Zeroizing<String>> {
+fn seal_channel(
+    name: &str,
+    supply_hint: &str,
+    read: Result<String, VarError>,
+) -> Option<Zeroizing<String>> {
     material_var(read).unwrap_or_else(|NotUnicode| {
         panic!(
             "{name} is set but not valid UTF-8 — litmask reads key material as UTF-8 text; \
-             supply UTF-8 material (e.g. from `litmask keygen`), or unset it to seal the \
-             keyless Embedded tier"
+             {supply_hint}, or unset it to seal the keyless Embedded tier"
         )
     })
 }
@@ -1060,6 +1071,22 @@ mod tests {
     #[should_panic(expected = "LITMASK_MACHINE_ID is set but not valid UTF-8")]
     fn from_reads_rejects_non_utf8_machine_id() {
         let _ = SealTier::from_reads(Err(VarError::NotPresent), not_unicode());
+    }
+
+    /// The machine channel takes the host token, not keygen output:
+    /// following a keygen hint seals to an id no host reports.
+    #[cfg(unix)]
+    #[test]
+    #[should_panic(expected = "supply the token `litmask show-machine-id` prints")]
+    fn non_utf8_machine_id_points_at_show_machine_id() {
+        let _ = SealTier::from_reads(Err(VarError::NotPresent), not_unicode());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    #[should_panic(expected = "supply UTF-8 material (e.g. from `litmask keygen`)")]
+    fn non_utf8_unlock_key_points_at_keygen() {
+        let _ = SealTier::from_reads(not_unicode(), Err(VarError::NotPresent));
     }
 
     /// §1.1 floor guard: only a *release* build sealed at the Embedded
