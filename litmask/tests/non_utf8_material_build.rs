@@ -3,7 +3,9 @@
 //! seal the keyless Embedded tier: a masking crate with no `init!`
 //! (this fixture) would then ship decryptable by anyone, with no error.
 //!
-//! Unix-only: other platforms cannot put arbitrary bytes in an env var.
+//! Unix-only: the test builds the bad value from raw bytes. Windows can
+//! still produce one (unpaired UTF-16 surrogates); `material_var` rejects
+//! any `VarError::NotUnicode`, whichever platform raised it.
 #![cfg(unix)]
 
 use std::ffi::OsStr;

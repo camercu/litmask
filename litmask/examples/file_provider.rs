@@ -47,13 +47,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let path = if let Ok(p) = std::env::var("LITMASK_UNLOCK_KEY_FILE") {
         p
     } else {
-        let key_b64 = std::env::var("LITMASK_UNLOCK_KEY")?;
+        let material = std::env::var("LITMASK_UNLOCK_KEY")?;
         let mut tmp = std::env::temp_dir();
         tmp.push(format!(
             "litmask_file_provider_example_{}.key",
             std::process::id()
         ));
-        std::fs::write(&tmp, &key_b64)?;
+        std::fs::write(&tmp, &material)?;
         tmp.to_string_lossy().into_owned()
     };
 
