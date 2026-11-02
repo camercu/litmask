@@ -82,15 +82,20 @@ pub const MATERIAL_VAR: &str = "LITMASK_UNLOCK_KEY";
 /// seal under env vars, so sharing a target dir would reseal litmask's own
 /// build there; the pin is also where [`build_fixture`] finds the binary.
 pub fn fixture_build_command(manifest: &Path) -> Command {
-    let dir = manifest
-        .parent()
-        .expect("fixture manifest has a parent dir");
     let mut cmd = Command::new(cargo());
     cmd.args(["build", "--manifest-path"])
         .arg(manifest)
         .arg("--target-dir")
-        .arg(dir.join("target"));
+        .arg(fixture_target_dir(manifest));
     cmd
+}
+
+/// The target dir [`fixture_build_command`] pins for `manifest`.
+fn fixture_target_dir(manifest: &Path) -> PathBuf {
+    manifest
+        .parent()
+        .expect("fixture manifest has a parent dir")
+        .join("target")
 }
 
 /// Build the fixture at `manifest` with `env` set; return binary `bin`.
@@ -105,11 +110,7 @@ pub fn build_fixture(manifest: &Path, bin: &str, env: &[(&str, &str)]) -> PathBu
         "fixture {} failed to build",
         manifest.display()
     );
-    let path = manifest
-        .parent()
-        .expect("fixture manifest has a parent dir")
-        .join("target/debug")
-        .join(bin);
+    let path = fixture_target_dir(manifest).join("debug").join(bin);
     assert!(
         path.exists(),
         "expected fixture binary at {}",
@@ -264,8 +265,7 @@ pub fn build_example_with_features_and_env(
         return;
     }
 
-    let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
-    let mut cmd = Command::new(&cargo);
+    let mut cmd = Command::new(cargo());
     cmd.arg("build");
     cmd.args(profile.cargo_flags());
     if !features.is_empty() {
@@ -301,8 +301,7 @@ pub fn build_example_with_features_and_env(
 /// `/etc/machine-id`-less Linux (§1.6.5). Callers skip cleanly rather
 /// than fail.
 pub fn machine_id_via_cli() -> Option<String> {
-    let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
-    let output = Command::new(&cargo)
+    let output = Command::new(cargo())
         .args([
             "run",
             "--quiet",
