@@ -756,6 +756,22 @@ mod tests {
         assert_eq!(source, SeedSource::Env);
     }
 
+    /// A pinned seed is the keygen form: base64url of exactly 32 bytes.
+    /// Anything else fails the build instead of sealing under a seed the
+    /// operator did not pin.
+    #[test]
+    #[should_panic(expected = "LITMASK_RNG_SEED must decode to exactly 32 bytes")]
+    fn env_seed_rejects_wrong_length() {
+        let short: OsString = base64url::encode(&[0xCDu8; KEY_LEN - 1]).into();
+        let _ = decode_env_seed(&short);
+    }
+
+    #[test]
+    #[should_panic(expected = "LITMASK_RNG_SEED must be base64url-encoded")]
+    fn env_seed_rejects_non_base64url() {
+        let _ = decode_env_seed(&OsString::from("not base64url!"));
+    }
+
     /// End-to-end wire-up: when `source_seed` (not the explicit-env
     /// helper) is invoked with `LITMASK_RNG_SEED` present in the
     /// **process** environment, the returned seed is env-decoded.

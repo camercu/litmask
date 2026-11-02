@@ -938,7 +938,7 @@ pub enum InitError {
 pub enum KeyError {
     NotFound,                    // Key source unavailable (env var unset, etc.)
     Permission,                  // Key source unreadable (file permissions)
-    InvalidFormat,               // Material malformed (empty after trim, custom format check)
+    InvalidFormat,               // Material malformed (empty after trim, non-UTF-8 env var, custom format check)
     Provider(Box<dyn Error + Send + Sync>),  // Custom provider failure
 }
 ```
@@ -2004,6 +2004,9 @@ then generate fresh and persist to `target/<profile>/litmask_seed.bin`.
 
 §2.4.1.4 — In release profile, `emit()` SHALL source `RNG_SEED` from
 `LITMASK_RNG_SEED` env var if set; otherwise generate fresh and NOT persist.
+In either profile a set `LITMASK_RNG_SEED` SHALL be base64url text that
+decodes to exactly 32 bytes (the `litmask keygen` form); any other value
+SHALL fail the build.
 
 §2.4.1.5 — `emit()` SHALL NOT print the seed, `unlock_key`, `mask_key`, or
 any other secret to the build log (§D.1.2). Reproducible rebuilds rely on
