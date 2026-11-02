@@ -7,8 +7,8 @@
 //! end: mint a key, seal the external fixture under it, and confirm the
 //! same key opens the binary (and a different key does not).
 //!
-//! The fixture is the same one `external_tier_e2e` uses; cargo runs test
-//! binaries sequentially, so the shared fixture target dir is not raced.
+//! The fixture is the same one `external_tier_e2e` uses, built in a
+//! per-binary target dir (see `common::fixture_build_command`).
 
 use std::process::Command;
 

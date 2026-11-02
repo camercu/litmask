@@ -81,6 +81,11 @@ pub const MATERIAL_VAR: &str = "LITMASK_UNLOCK_KEY";
 /// fixture's own `target/` even when `CARGO_TARGET_DIR` is set. Fixtures
 /// seal under env vars, so sharing a target dir would reseal litmask's own
 /// build there; the pin is also where [`build_fixture`] finds the binary.
+///
+/// Each test binary gets its own subdir. Nextest runs binaries in
+/// parallel; cargo's lock serializes builds but not build-then-run, so
+/// two binaries sealing one fixture under different env could relink it
+/// between the other's build and run.
 pub fn fixture_build_command(manifest: &Path) -> Command {
     let mut cmd = Command::new(cargo());
     cmd.args(["build", "--manifest-path"])
@@ -96,6 +101,7 @@ fn fixture_target_dir(manifest: &Path) -> PathBuf {
         .parent()
         .expect("fixture manifest has a parent dir")
         .join("target")
+        .join(env!("CARGO_CRATE_NAME"))
 }
 
 /// Build the fixture at `manifest` with `env` set; return binary `bin`.
