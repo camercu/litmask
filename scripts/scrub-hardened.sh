@@ -21,7 +21,10 @@
 set -eu
 
 EXAMPLE="machine_id_provider"
-BIN="target/release/examples/${EXAMPLE}"
+# Where cargo writes artifacts; a bare `target/` path would scan a stale
+# binary when CARGO_TARGET_DIR points elsewhere.
+TARGET_DIR="${CARGO_TARGET_DIR:-target}"
+BIN="${TARGET_DIR}/release/examples/${EXAMPLE}"
 
 # The example calls `init!(machine_id)`, which cross-checks its form
 # against the build-sealed tier at macro-expansion time. Without a key
@@ -33,7 +36,7 @@ BIN="target/release/examples/${EXAMPLE}"
 # `show-machine-id` path. A host without a readable machine id (§1.6.5)
 # cannot seal the tier, so skip cleanly rather than fail.
 cargo +nightly build --release -p litmask-cli
-if ! MACHINE_TOKEN="$(target/release/litmask show-machine-id 2>/dev/null)"; then
+if ! MACHINE_TOKEN="$("${TARGET_DIR}/release/litmask" show-machine-id 2>/dev/null)"; then
     echo "scrub-hardened: SKIP — machine id unavailable on this host" >&2
     exit 0
 fi

@@ -5,12 +5,11 @@ set -euo pipefail
 # named `*` and dispatches a bogus `cargo run`. With it, the loop runs
 # zero times and the empty-dir guard below is the thing that fires.
 shopt -s nullglob
-# Build first so the `litmask` CLI exists for `keygen` below.
 cargo build --workspace --examples
 # The External-tier examples just need *some* unlock material at build and
 # run time; mint a fresh key the sanctioned way rather than scraping a
 # build artifact. (Embedded examples ignore it entirely — see below.)
-unlock_key=$(target/debug/litmask keygen)
+unlock_key=$(cargo run -q -p litmask-cli -- keygen)
 
 # Examples are classified first and run group-by-group, NOT in directory
 # order. Seal tier hinges on build-env presence, so every switch between

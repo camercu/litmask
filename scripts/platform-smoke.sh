@@ -40,7 +40,9 @@ EXE=""
 case "$(uname -s)" in
     MINGW* | MSYS* | CYGWIN*) EXE=".exe" ;;
 esac
-BIN="target/debug/examples/machine_id_provider${EXE}"
+# Where cargo writes artifacts; a bare `target/` path would run a stale
+# binary when CARGO_TARGET_DIR points elsewhere.
+BIN="${CARGO_TARGET_DIR:-target}/debug/examples/machine_id_provider${EXE}"
 
 # §2.13.2.2 — marker must not be recoverable by strings(1). Falls back to
 # grep -a on platforms without strings (Windows Git Bash).
