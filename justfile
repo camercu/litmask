@@ -27,7 +27,14 @@ fmt-rust:
 # Format every TOML file in the workspace via taplo. Mirrors fmt-rust
 # so a single `just fmt` keeps both Rust and TOML aligned.
 fmt-taplo:
-    taplo format
+    {{just_executable()}} _git-files '*.toml' | xargs -0 -r taplo format
+
+# Repo files matching `glob`, NUL-separated: tracked plus untracked but
+# not ignored. Linters' own globbing ignores .git/info/exclude and so
+# walks local working dirs such as .scratch/. `xargs -r` on the consumer
+# side: an empty list must not run the tool bare, which globs again.
+_git-files glob:
+    @git ls-files -z --cached --others --exclude-standard -- '{{glob}}'
 
 fmt-check:
     cargo fmt --all --check
@@ -103,18 +110,13 @@ lint-typos:
 # Check that every TOML file in the workspace is formatted by taplo.
 # Runs in `just lint` and `just ci`; surfaces drift before it slips
 # into a review.
-# Files come from git: taplo's own globbing ignores .git/info/exclude.
 lint-taplo:
-    git ls-files -z --cached --others --exclude-standard -- '*.toml' \
-        | xargs -0 taplo format --check
+    {{just_executable()}} _git-files '*.toml' | xargs -0 -r taplo format --check
 
 # Lint Markdown structure (headings, lists, fenced-code languages).
-# Config + ignores live in `.markdownlint-cli2.yaml`. Files come from git,
-# not markdownlint's own globbing, which ignores .git/info/exclude and so
-# linted local working dirs such as .scratch/.
+# Config + ignores live in `.markdownlint-cli2.yaml`.
 lint-markdown:
-    git ls-files -z --cached --others --exclude-standard -- '*.md' \
-        | xargs -0 markdownlint-cli2
+    {{just_executable()}} _git-files '*.md' | xargs -0 -r markdownlint-cli2
 
 # Lint GitHub Actions workflows (syntax, expression typos, shell issues
 # in `run:` blocks via shellcheck). Catches workflow bugs that otherwise
