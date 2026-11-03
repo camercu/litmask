@@ -135,10 +135,11 @@ impl SealTier {
 ///
 /// # Panics
 ///
-/// Panics on any I/O failure or unsupported environment. Build scripts
-/// run in tightly controlled contexts (cargo sets `OUT_DIR` and
-/// `PROFILE`); a failure of either is a build-system bug, not a user
-/// error.
+/// Panics on misconfigured key input: a key channel that is set but
+/// empty or not valid UTF-8, a malformed `LITMASK_MACHINE_ID` token, or a
+/// `LITMASK_RNG_SEED` that is not base64url of 32 bytes. Also panics on
+/// I/O or OS RNG failure, or a missing `OUT_DIR`, which cargo always sets
+/// for build scripts.
 pub fn emit() {
     // Re-run when the user changes the seed env var or edits their
     // build script.
@@ -244,7 +245,7 @@ fn machine_seal_id(env_value: &str) -> MachineId<'_> {
     assert!(
         !token.is_empty(),
         "LITMASK_MACHINE_ID is set but empty — an unpopulated secret often expands to an \
-         empty string; unset it to seal the keyless Embedded tier, or supply a token from \
+         empty string; unset it to seal without this channel, or supply a token from \
          `litmask show-machine-id` on the target host"
     );
     MachineId::from_token(token).unwrap_or_else(|e| {
@@ -272,7 +273,7 @@ fn seal_channel(
     material_var(read).unwrap_or_else(|NotUnicode| {
         panic!(
             "{name} is set but not valid UTF-8 — litmask reads key material as UTF-8 text; \
-             {supply_hint}, or unset it to seal the keyless Embedded tier"
+             {supply_hint}, or unset it to seal without this channel"
         )
     })
 }
@@ -293,7 +294,7 @@ fn external_seal_material(material: &str) -> UnlockMaterial<'_> {
     UnlockMaterial::new(material.as_bytes()).unwrap_or_else(|_| {
         panic!(
             "LITMASK_UNLOCK_KEY is set but empty — an unpopulated secret often expands to an \
-             empty string; unset it to seal the keyless Embedded tier, or supply real material \
+             empty string; unset it to seal without this channel, or supply real material \
              (e.g. from `litmask keygen`)"
         )
     })
