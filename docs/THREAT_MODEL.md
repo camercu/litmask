@@ -79,7 +79,7 @@ whatever the seal tier (SPECIFICATION §1.5.2, §1.7.5).
 
 A key channel set to non-UTF-8 bytes after a build with it unset can leave
 the crate at the Embedded tier without an error: cargo does not rerun
-`build.rs` for that change (DEPLOYMENT.md, "Governing a dependency graph").
+`build.rs` for that change (DEPLOYMENT.md, "Key providers").
 
 ## Explicitly out of scope
 

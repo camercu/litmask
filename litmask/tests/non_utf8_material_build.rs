@@ -72,8 +72,8 @@ fn non_utf8_machine_id_fails_the_build() {
     assert_fresh_build_rejects("LITMASK_MACHINE_ID");
 }
 
-/// Known limitation, documented in `DEPLOYMENT.md` ("Governing a
-/// dependency graph") and `THREAT_MODEL.md`: cargo reads a non-UTF-8
+/// Known limitation, documented in `DEPLOYMENT.md` ("Key
+/// providers") and `THREAT_MODEL.md`: cargo reads a non-UTF-8
 /// `rerun-if-env-changed` value as unset, so after an unset build it
 /// skips `build.rs` and keeps the Embedded seal. If this starts failing,
 /// cargo now reruns: delete the doc caveats and assert rejection here.
