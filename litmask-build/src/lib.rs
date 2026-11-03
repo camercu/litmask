@@ -260,7 +260,10 @@ fn machine_seal_id(env_value: &str) -> MachineId<'_> {
 /// # Panics
 ///
 /// Panics if the channel is set but not valid UTF-8. Reading it as unset
-/// would silently seal the keyless Embedded tier.
+/// would silently seal the keyless Embedded tier. Cargo itself reads such
+/// a value as unset when deciding whether to rerun `build.rs`, so this
+/// guard covers only builds that run it (pinned by
+/// `litmask/tests/non_utf8_material_build.rs`).
 fn seal_channel(
     name: &str,
     supply_hint: &str,

@@ -77,6 +77,10 @@ No configuration protects against a leaked build seed (`LITMASK_RNG_SEED`)
 or a leaked `target/` directory: either yields the `mask_key` directly,
 whatever the seal tier (SPECIFICATION §1.5.2, §1.7.5).
 
+A key channel set to non-UTF-8 bytes after a build with it unset can leave
+the crate at the Embedded tier without an error: cargo does not rerun
+`build.rs` for that change (DEPLOYMENT.md, "Governing a dependency graph").
+
 ## Explicitly out of scope
 
 The following are **not** threats `litmask` addresses:

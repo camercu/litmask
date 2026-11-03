@@ -87,21 +87,28 @@ pub const MATERIAL_VAR: &str = "LITMASK_UNLOCK_KEY";
 /// two binaries sealing one fixture under different env could relink it
 /// between the other's build and run.
 pub fn fixture_build_command(manifest: &Path) -> Command {
+    fixture_cargo("build", manifest, env!("CARGO_CRATE_NAME"))
+}
+
+/// `cargo <subcommand>` for the fixture at `manifest`, pinned to the
+/// target subdir `subdir`. Tests in one binary that reseal the same
+/// fixture under different env need distinct subdirs for the same
+/// build-then-run reason as [`fixture_build_command`].
+pub fn fixture_cargo(subcommand: &str, manifest: &Path, subdir: &str) -> Command {
     let mut cmd = Command::new(cargo());
-    cmd.args(["build", "--manifest-path"])
+    cmd.args([subcommand, "--manifest-path"])
         .arg(manifest)
         .arg("--target-dir")
-        .arg(fixture_target_dir(manifest));
+        .arg(fixture_target_dir(manifest, subdir));
     cmd
 }
 
-/// The target dir [`fixture_build_command`] pins for `manifest`.
-fn fixture_target_dir(manifest: &Path) -> PathBuf {
+fn fixture_target_dir(manifest: &Path, subdir: &str) -> PathBuf {
     manifest
         .parent()
         .expect("fixture manifest has a parent dir")
         .join("target")
-        .join(env!("CARGO_CRATE_NAME"))
+        .join(subdir)
 }
 
 /// Build the fixture at `manifest` with `env` set; return binary `bin`.
@@ -116,7 +123,9 @@ pub fn build_fixture(manifest: &Path, bin: &str, env: &[(&str, &str)]) -> PathBu
         "fixture {} failed to build",
         manifest.display()
     );
-    let path = fixture_target_dir(manifest).join("debug").join(bin);
+    let path = fixture_target_dir(manifest, env!("CARGO_CRATE_NAME"))
+        .join("debug")
+        .join(bin);
     assert!(
         path.exists(),
         "expected fixture binary at {}",

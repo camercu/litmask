@@ -32,6 +32,13 @@ governing init! runs) seizes governance from the host and must be treated
 as a bug. See
 [ADR-0001](adr/0001-masking-crate-unlock-governance.md).
 
+Key channels (`LITMASK_UNLOCK_KEY`, `LITMASK_MACHINE_ID`) must hold UTF-8
+text; `litmask keygen` and `litmask show-machine-id` output always does. A
+non-UTF-8 value fails the build, but only when `build.rs` runs. Cargo does
+not detect a change from unset to a non-UTF-8 value, so after a build with
+the channel unset it reuses that build's Embedded seal, with no error. If
+you may have set a non-UTF-8 value, run `cargo clean` first.
+
 ## Key providers
 
 ### `EnvVarProvider` (External tier)
