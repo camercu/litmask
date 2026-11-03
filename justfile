@@ -769,7 +769,7 @@ ci-github:
 # Best-effort coverage summary. Prints to stdout but does not fail CI
 # pre-1.0 (no minimum threshold set).
 # Examples are excluded (`--lib --tests --bins`): the `machine_id_provider`
-# example uses `init!(machine_id)`, whose build-time form↔tier cross-check
+# example uses `init!(bind_to_machine)`, whose build-time form↔tier cross-check
 # rejects every seal but `machine`. A generic `--all-features` build seals
 # `embedded` (no `LITMASK_MACHINE_ID`), so compiling the example would
 # `compile_error!`. Its masking + round-trip behavior is covered by

@@ -26,7 +26,7 @@ EXAMPLE="machine_id_provider"
 TARGET_DIR="${CARGO_TARGET_DIR:-target}"
 BIN="${TARGET_DIR}/release/examples/${EXAMPLE}"
 
-# The example calls `init!(machine_id)`, which cross-checks its form
+# The example calls `init!(bind_to_machine)`, which cross-checks its form
 # against the build-sealed tier at macro-expansion time. Without a key
 # channel the build seals the Embedded floor and the macro rejects the
 # mismatch, so the Machine tier must be sealed by handing `emit()` a

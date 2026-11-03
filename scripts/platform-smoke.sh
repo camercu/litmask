@@ -10,13 +10,13 @@
 #                         container such as almalinux:9, whose
 #                         /etc/machine-id is empty until boot, machine-id(5)).
 #                         Assert show-machine-id exits 69 and the sealed
-#                         binary's init!(machine_id) fails at runtime with
+#                         binary's init!(bind_to_machine) fails at runtime with
 #                         EX_UNAVAILABLE (69) (§2.13.2.4), instead of
 #                         treating it as a failure.
 #
 # Machine-tier keying is established at BUILD time: the example is built
 # with LITMASK_MACHINE_ID set to this host's id (from `show-machine-id`),
-# and init!(machine_id) re-derives the same key at runtime. There is no
+# and init!(bind_to_machine) re-derives the same key at runtime. There is no
 # post-build bind step — the script seals and runs the prebuilt binary.
 set -eu
 
