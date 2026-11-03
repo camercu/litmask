@@ -117,7 +117,8 @@ host's `LITMASK_MACHINE_ID`. See the
 ### MachineExternal tier (`init!(bind_to_machine + provider)`)
 
 Set **both** `LITMASK_MACHINE_ID` and `LITMASK_UNLOCK_KEY` at build time to
-seal the MachineExternal tier. At runtime the binary decrypts only on the
+seal the MachineExternal tier, litmask's two-factor option. At runtime the
+binary decrypts only on the
 sealed host **and** with the sealed external material — either factor wrong
 fails the wrapper's AEAD check:
 

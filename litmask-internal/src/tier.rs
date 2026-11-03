@@ -24,7 +24,7 @@ pub enum SealTierTag {
     External,
     /// `unlock_key` derived from the host machine id + wrapper nonce.
     Machine,
-    /// Machine factor composed with external factor (§2.3).
+    /// Two-factor: machine factor composed with external factor (§2.3).
     MachineExternal,
 }
 

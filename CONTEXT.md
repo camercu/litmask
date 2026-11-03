@@ -180,8 +180,10 @@ whose **unlock key** derives from **unlock material**.
 
 **MachineExternal** (tier tag `machine_external`, enum
 `MachineExternal`): The **seal tier** that composes the machine and
-external factors.
-_Avoid_: "two-factor tier".
+external factors: two-factor unlock, needing both the build's host and
+the **unlock material**. Prose describes it as two-factor; its name is
+**MachineExternal**.
+_Avoid_: "two-factor tier" as its name.
 
 **`LITMASK_SEAL_TIER`**: Build-authoritative, non-secret tag published
 by `emit()` via `cargo:rustc-env` that names the build's **seal tier**.
