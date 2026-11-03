@@ -4,6 +4,10 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Dependabot merges push with GITHUB_TOKEN, which starts no push run;
+  # dependabot-merge.yml dispatches this instead so the release still
+  # follows (see that file).
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}
