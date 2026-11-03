@@ -255,7 +255,7 @@ pub const TWO_FACTOR_UNLOCK_DERIVATION_CONTEXT: &str = "litmask-2fa-v1";
 /// via [`derive_machine_id_key`], the external factor via
 /// [`derive_external_unlock_key`] — so this is a pure mixing step over
 /// two fixed-width keys, never raw material. The build seals under this
-/// exact computation; the runtime `UnlockKey::compose` wraps it via
+/// exact computation; the runtime governor's `compose` wraps it via
 /// `weak_mask!()` so the context literal stays out of `strings(1)`. The
 /// two MUST match byte-for-byte or build ↔ runtime derivations diverge.
 #[must_use]

@@ -874,7 +874,7 @@ missing-symbol error); the governor constructs the `pub(crate)`
 `MachineIdProvider` from each wrapper's nonce in-crate at consult time
 (§2.5.4). `init!(bind_to_machine + <provider>)` routes through the analogous
 `__govern_machine_external_call!` seam: per wrapper the governor composes the
-machine factor with the external factor via `UnlockKey::compose` (§2.3). The
+machine factor with the external factor, machine-first (§2.3). The
 effective signature of every expansion result is `Result<(), InitError>`.
 
 #### §1.8.3 Public types
