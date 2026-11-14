@@ -48,21 +48,27 @@ static CACHE: super::cell::OnceCell<(Wrapper, MaskKey)> = super::cell::OnceCell:
 /// The cached mask key for `wrapper`, deriving and inserting it via
 /// `derive` on first use. The returned reference is process-lifetime
 /// (see the `&'static` contract above).
-// The `*` on the entry is load-bearing, not redundant: it copies the
-// `&'static MaskKey` (a `Copy` reference to leaked data) out of the map
-// so the borrow of the `MutexGuard` ends before the guard drops.
-// Auto-deref would instead yield a `&MaskKey` borrowed from the guard —
-// not `'static`, and dangling past the guard.
-#[allow(clippy::explicit_auto_deref)]
 pub(super) fn get_or_init(wrapper: &Wrapper, derive: impl FnOnce() -> MaskKey) -> &'static MaskKey {
     #[cfg(feature = "std")]
     {
-        let mut map = CACHE
-            .get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()))
+        let cache = CACHE.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()));
+        if let Some(key) = cache
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .get(wrapper)
+            .copied()
+        {
+            return key;
+        }
+
+        // Custom providers can read cached wrappers while deriving an
+        // uncached key. Publish only the winner if another thread races.
+        let key = derive();
+        let mut map = cache
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        *map.entry(*wrapper)
-            .or_insert_with(|| alloc::boxed::Box::leak(alloc::boxed::Box::new(derive())))
+        map.entry(*wrapper)
+            .or_insert_with(|| alloc::boxed::Box::leak(alloc::boxed::Box::new(key)))
     }
     #[cfg(not(feature = "std"))]
     {

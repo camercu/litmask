@@ -83,7 +83,9 @@ pub(crate) fn derive_nonempty_material(material: &[u8]) -> Result<UnlockKey, Key
 /// ```
 pub trait KeyProvider: Send + Sync {
     /// Retrieve the `unlock_key` used to decrypt the embedded
-    /// `mask_key` wrapper.
+    /// `mask_key` wrapper. Concurrent cache misses can call this method
+    /// more than once. Use `weak_mask!` for bootstrap strings that the
+    /// provider needs before a wrapper is unlocked.
     ///
     /// # Errors
     ///

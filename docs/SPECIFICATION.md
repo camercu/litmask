@@ -291,10 +291,11 @@ Decryption failures at this stage indicate ciphertext tampering and panic per
 
 #### §1.4.3 Concurrency
 
-The mask-key cache initializes each wrapper's key at most once
-(`Mutex<HashMap>` under `std`, a `OnceBox` cell under `no_std`). `mask!()`
-calls from multiple threads contend only on that one-shot insert, then each
-call decrypts into its own owned return value.
+The cache publishes the first successfully derived mask key for each
+wrapper. Concurrent calls on a cache miss can invoke the governing
+provider more than once. Provider calls run outside the cache lock so
+they can read already-unlocked wrappers. Each `mask!()` call decrypts
+into its own return value.
 
 ### §1.5 Cryptographic Design
 
