@@ -73,9 +73,10 @@ runtime key provisioning — the keyless Embedded default recomputes
 `unlock_key` from the embedded nonce. Sourcing the key at runtime (e.g.
 `LITMASK_UNLOCK_KEY` via `EnvVarProvider`) is opt-in through `init!(provider)`.
 
-No configuration protects against a leaked build seed (`LITMASK_RNG_SEED`)
-or a leaked `target/` directory: either yields the `mask_key` directly,
-whatever the seal tier (SPECIFICATION §1.5.2, §1.7.5).
+A leaked `target/` directory can expose the plaintext mask key, artifact
+seed, and build-time unlock material. Protect the root seed too. It can
+reproduce a package's artifact seed when combined with the corresponding
+build inputs. See SPECIFICATION §1.5.2 and §1.7.5.
 
 A key channel set to non-UTF-8 bytes after a build with it unset can leave
 the crate at the Embedded tier without an error: cargo does not rerun

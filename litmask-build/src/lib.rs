@@ -42,8 +42,9 @@ use litmask_internal::{
     MACHINE_ID_SALT_DERIVATION_CONTEXT, MachineId, NotUnicode, SEED_ARTIFACT, SealTierTag,
     TWO_FACTOR_UNLOCK_DERIVATION_CONTEXT, UnlockMaterial, WRAPPER_ARTIFACT, WRAPPER_BODY_LEN,
     WRAPPER_LEN, WRAPPER_PLAINTEXT_LEN, aead_encrypt, assemble_wrapper, base64url,
-    derive_embedded_unlock_key, derive_external_unlock_key, derive_machine_id_key,
-    derive_two_factor_unlock_key, material_var, nonce_for_wrapper, strip_trailing_newline,
+    derive_artifact_seed, derive_embedded_unlock_key, derive_external_unlock_key,
+    derive_machine_id_key, derive_two_factor_unlock_key, material_var, nonce_for_wrapper,
+    strip_trailing_newline,
 };
 
 /// The seal tier `emit()` seals, selected purely from which build
@@ -174,10 +175,12 @@ pub fn emit() {
         println!("{warning}");
     }
 
-    let (mut seed, _seed_source) = source_seed(&profile_dir, profile);
-
-    let artifacts = BuildArtifacts::derive(&seed, &tier);
-    seed.zeroize();
+    let (seed, _seed_source) = source_seed(&profile_dir, profile);
+    let seed = Zeroizing::new(seed);
+    let package_name = std::env::var("CARGO_PKG_NAME").expect("cargo did not set CARGO_PKG_NAME");
+    let package_version =
+        std::env::var("CARGO_PKG_VERSION").expect("cargo did not set CARGO_PKG_VERSION");
+    let artifacts = BuildArtifacts::derive(&seed, [&package_name, &package_version], &tier);
     artifacts.write_to(&out_dir);
     // artifacts' Drop zeroizes mask_key, unlock_key, and the in-memory
     // copy of the seed.
@@ -304,8 +307,35 @@ impl BuildArtifacts {
     /// Derive the full artifact set from a build seed and the selected
     /// keying `tier`. Pure: same seed + tier in, byte-identical fields
     /// out.
-    fn derive(seed: &[u8; KEY_LEN], tier: &SealTier) -> Self {
-        let mut rng = ChaCha20Rng::from_seed(*seed);
+    fn derive(root: &[u8; KEY_LEN], package: [&str; 2], tier: &SealTier) -> Self {
+        let (machine_id, material) = match tier {
+            SealTier::Embedded => (None, None),
+            SealTier::External(material) => (None, Some(external_seal_material(material))),
+            SealTier::Machine(id) => (Some(machine_seal_id(id)), None),
+            SealTier::MachineExternal(id, material) => (
+                Some(machine_seal_id(id)),
+                Some(external_seal_material(material)),
+            ),
+        };
+
+        // Reproducible builds can share a root seed. Bind the artifact seed
+        // to the package and validated seal inputs so a weaker or older seal
+        // does not expose the mask key of another build.
+        let cipher = CURRENT_CIPHER;
+        let seed = derive_artifact_seed(
+            root,
+            &[
+                package[0].as_bytes(),
+                package[1].as_bytes(),
+                &[cipher as u8, FormatVersion::CURRENT.to_byte()],
+                tier.tag_kind().as_str().as_bytes(),
+                machine_id
+                    .as_ref()
+                    .map_or(&[][..], |id| id.as_str().as_bytes()),
+                material.as_ref().map_or(&[][..], UnlockMaterial::as_bytes),
+            ],
+        );
+        let mut rng = ChaCha20Rng::from_seed(seed);
         let mut mask_key = [0u8; KEY_LEN];
         rng.fill_bytes(&mut mask_key);
 
@@ -317,8 +347,7 @@ impl BuildArtifacts {
         // crate consumes, and the runtime crate is always single-
         // cipher), so `CURRENT_CIPHER` being undefined in dual mode
         // is the correct compile error to surface.
-        let cipher = CURRENT_CIPHER;
-        let wrapper_nonce = nonce_for_wrapper(seed);
+        let wrapper_nonce = nonce_for_wrapper(&seed);
 
         // The wrapper structure (nonce ‖ AEAD) is tier-independent; only
         // the key sealing it differs.
@@ -332,14 +361,13 @@ impl BuildArtifacts {
         //   and applies the identical KDF; the single-trailing-newline
         //   trim lives inside `derive_external_unlock_key`, so build and
         //   provider agree byte-for-byte without trimming at this site.
-        let unlock_key = match tier {
-            SealTier::Embedded => {
+        let unlock_key = match (machine_id, material) {
+            (None, None) => {
                 derive_embedded_unlock_key(EMBEDDED_UNLOCK_DERIVATION_CONTEXT, &wrapper_nonce)
             }
-            SealTier::External(material) => derive_external_unlock_key(
-                EXTERNAL_UNLOCK_DERIVATION_CONTEXT,
-                external_seal_material(material),
-            ),
+            (None, Some(material)) => {
+                derive_external_unlock_key(EXTERNAL_UNLOCK_DERIVATION_CONTEXT, material)
+            }
             // Machine: unlock_key = derive_machine_id_key(host id, nonce).
             // The salt is the wrapper nonce (derived inside the KDF), so
             // the runtime recomputes the identical key from the embedded
@@ -348,10 +376,10 @@ impl BuildArtifacts {
             // `LITMASK_MACHINE_ID` sourced through a newline-bearing
             // channel still matches `machine_uid::get()` (which emits no
             // trailing newline) at runtime.
-            SealTier::Machine(machine_id) => derive_machine_id_key(
+            (Some(machine_id), None) => derive_machine_id_key(
                 MACHINE_ID_DERIVATION_CONTEXT,
                 MACHINE_ID_SALT_DERIVATION_CONTEXT,
-                &machine_seal_id(machine_id),
+                &machine_id,
                 &wrapper_nonce,
             ),
             // MachineExternal: the §2.3 two-factor composition. Each
@@ -362,17 +390,17 @@ impl BuildArtifacts {
             // machine-first. The runtime recomposes the identical key from
             // the host id + embedded nonce and the re-sourced external
             // material (§2.4).
-            SealTier::MachineExternal(machine_id, material) => {
-                let machine_key = derive_machine_id_key(
+            (Some(machine_id), Some(material)) => {
+                let machine_key = Zeroizing::new(derive_machine_id_key(
                     MACHINE_ID_DERIVATION_CONTEXT,
                     MACHINE_ID_SALT_DERIVATION_CONTEXT,
-                    &machine_seal_id(machine_id),
+                    &machine_id,
                     &wrapper_nonce,
-                );
-                let external_key = derive_external_unlock_key(
+                ));
+                let external_key = Zeroizing::new(derive_external_unlock_key(
                     EXTERNAL_UNLOCK_DERIVATION_CONTEXT,
-                    external_seal_material(material),
-                );
+                    material,
+                ));
                 derive_two_factor_unlock_key(
                     TWO_FACTOR_UNLOCK_DERIVATION_CONTEXT,
                     &machine_key,
@@ -399,7 +427,7 @@ impl BuildArtifacts {
         ciphertext_with_tag.zeroize();
 
         Self {
-            seed: *seed,
+            seed,
             mask_key,
             unlock_key,
             wrapper,
@@ -579,6 +607,8 @@ mod tests {
     use litmask_internal::encode_machine_id_token;
     use tempfile::TempDir;
 
+    const PACKAGE: [&str; 2] = ["test-package", "0.0.0"];
+
     #[test]
     fn machine_seal_id_decodes_a_valid_token_to_its_raw_id() {
         let token = encode_machine_id_token("host-id-abc");
@@ -626,7 +656,7 @@ mod tests {
     #[test]
     #[should_panic(expected = "LITMASK_UNLOCK_KEY is set but empty")]
     fn external_seal_rejects_empty_material() {
-        let _ = BuildArtifacts::derive(&[0u8; KEY_LEN], &external(""));
+        let _ = BuildArtifacts::derive(&[0u8; KEY_LEN], PACKAGE, &external(""));
     }
 
     /// "Empty" means what the KDF sees: a lone trailing newline trims to
@@ -634,7 +664,7 @@ mod tests {
     #[test]
     #[should_panic(expected = "LITMASK_UNLOCK_KEY is set but empty")]
     fn external_seal_rejects_newline_only_material() {
-        let _ = BuildArtifacts::derive(&[0u8; KEY_LEN], &external("\n"));
+        let _ = BuildArtifacts::derive(&[0u8; KEY_LEN], PACKAGE, &external("\n"));
     }
 
     /// Positive bound on the rejection above, pinning a considered-and-
@@ -646,7 +676,7 @@ mod tests {
     /// an unexpanded "$KEY", …).
     #[test]
     fn external_seal_accepts_whitespace_only_material() {
-        let _ = BuildArtifacts::derive(&[0u8; KEY_LEN], &external("  "));
+        let _ = BuildArtifacts::derive(&[0u8; KEY_LEN], PACKAGE, &external("  "));
     }
 
     /// The `MachineExternal` tier's external factor takes the same material
@@ -654,7 +684,11 @@ mod tests {
     #[test]
     #[should_panic(expected = "LITMASK_UNLOCK_KEY is set but empty")]
     fn machine_external_seal_rejects_empty_external_material() {
-        let _ = BuildArtifacts::derive(&[0u8; KEY_LEN], &machine_external("host-id-abc", ""));
+        let _ = BuildArtifacts::derive(
+            &[0u8; KEY_LEN],
+            PACKAGE,
+            &machine_external("host-id-abc", ""),
+        );
     }
 
     fn persist_path(dir: &TempDir) -> PathBuf {
@@ -853,8 +887,8 @@ mod tests {
     #[test]
     fn build_artifacts_derive_is_deterministic() {
         let seed = [0x55u8; KEY_LEN];
-        let first = BuildArtifacts::derive(&seed, &SealTier::Embedded);
-        let second = BuildArtifacts::derive(&seed, &SealTier::Embedded);
+        let first = BuildArtifacts::derive(&seed, PACKAGE, &SealTier::Embedded);
+        let second = BuildArtifacts::derive(&seed, PACKAGE, &SealTier::Embedded);
         assert_eq!(first.mask_key, second.mask_key);
         assert_eq!(first.unlock_key, second.unlock_key);
         assert_eq!(first.wrapper, second.wrapper);
@@ -865,8 +899,8 @@ mod tests {
     /// across `derive` calls.
     #[test]
     fn build_artifacts_derive_is_seed_sensitive() {
-        let a = BuildArtifacts::derive(&[0xAAu8; KEY_LEN], &SealTier::Embedded);
-        let b = BuildArtifacts::derive(&[0xBBu8; KEY_LEN], &SealTier::Embedded);
+        let a = BuildArtifacts::derive(&[0xAAu8; KEY_LEN], PACKAGE, &SealTier::Embedded);
+        let b = BuildArtifacts::derive(&[0xBBu8; KEY_LEN], PACKAGE, &SealTier::Embedded);
         assert_ne!(a.mask_key, b.mask_key);
         assert_ne!(a.unlock_key, b.unlock_key);
         assert_ne!(a.wrapper, b.wrapper);
@@ -881,7 +915,7 @@ mod tests {
     fn build_artifacts_wrapper_round_trips_under_unlock_key() {
         use litmask_internal::decrypt_wrapper;
         let seed = [0x33u8; KEY_LEN];
-        let artifacts = BuildArtifacts::derive(&seed, &SealTier::Embedded);
+        let artifacts = BuildArtifacts::derive(&seed, PACKAGE, &SealTier::Embedded);
         let recovered =
             decrypt_wrapper(&artifacts.unlock_key, &artifacts.wrapper).expect("round-trip");
         assert_eq!(recovered, artifacts.mask_key);
@@ -947,13 +981,13 @@ mod tests {
     #[test]
     fn unlock_key_is_independent_of_seed_key_stream() {
         let seed = [0x55u8; KEY_LEN];
-        let mut rng = ChaCha20Rng::from_seed(seed);
+        let artifacts = BuildArtifacts::derive(&seed, PACKAGE, &SealTier::Embedded);
+        let mut rng = ChaCha20Rng::from_seed(artifacts.seed);
         let mut mask_key = [0u8; KEY_LEN];
         let mut old_stream_unlock = [0u8; KEY_LEN];
         rng.fill_bytes(&mut mask_key);
         rng.fill_bytes(&mut old_stream_unlock);
 
-        let artifacts = BuildArtifacts::derive(&seed, &SealTier::Embedded);
         assert_eq!(
             artifacts.mask_key, mask_key,
             "mask_key is still the first draw"
@@ -992,10 +1026,10 @@ mod tests {
             EMBEDDED_UNLOCK_DERIVATION_CONTEXT, decrypt_wrapper, derive_embedded_unlock_key,
         };
         let seed = [0x33u8; KEY_LEN];
-        let artifacts = BuildArtifacts::derive(&seed, &SealTier::Embedded);
+        let artifacts = BuildArtifacts::derive(&seed, PACKAGE, &SealTier::Embedded);
         let recomputed = derive_embedded_unlock_key(
             EMBEDDED_UNLOCK_DERIVATION_CONTEXT,
-            &nonce_for_wrapper(&seed),
+            litmask_internal::parse_wrapper(&artifacts.wrapper).nonce,
         );
         assert_eq!(
             recomputed, artifacts.unlock_key,
@@ -1023,8 +1057,8 @@ mod tests {
             source_seed_with_env_and_profile(dir_b.path(), Some(encoded), Profile::Release);
         assert_eq!(seed_a, seed_b);
         assert_eq!(
-            BuildArtifacts::derive(&seed_a, &SealTier::Embedded).wrapper,
-            BuildArtifacts::derive(&seed_b, &SealTier::Embedded).wrapper,
+            BuildArtifacts::derive(&seed_a, PACKAGE, &SealTier::Embedded).wrapper,
+            BuildArtifacts::derive(&seed_b, PACKAGE, &SealTier::Embedded).wrapper,
         );
     }
 
@@ -1188,13 +1222,14 @@ mod tests {
             TWO_FACTOR_UNLOCK_DERIVATION_CONTEXT, decrypt_wrapper, derive_two_factor_unlock_key,
         };
         let seed = [0x71u8; KEY_LEN];
-        let artifacts = BuildArtifacts::derive(&seed, &machine_external("host-id-abc", "secret"));
-        let nonce = nonce_for_wrapper(&seed);
+        let artifacts =
+            BuildArtifacts::derive(&seed, PACKAGE, &machine_external("host-id-abc", "secret"));
+        let nonce = litmask_internal::parse_wrapper(&artifacts.wrapper).nonce;
         let machine_key = derive_machine_id_key(
             MACHINE_ID_DERIVATION_CONTEXT,
             MACHINE_ID_SALT_DERIVATION_CONTEXT,
             &MachineId::new("host-id-abc").expect("non-empty"),
-            &nonce,
+            nonce,
         );
         let external_key = derive_external_unlock_key(
             EXTERNAL_UNLOCK_DERIVATION_CONTEXT,
@@ -1222,11 +1257,13 @@ mod tests {
     #[test]
     fn machine_external_factors_strip_trailing_newline() {
         let seed = [0x71u8; KEY_LEN];
-        let clean = BuildArtifacts::derive(&seed, &machine_external("host-id-abc", "secret"));
+        let clean =
+            BuildArtifacts::derive(&seed, PACKAGE, &machine_external("host-id-abc", "secret"));
         // Model a newline on each build channel: the machine-id token and
         // the external material each arrive with a trailing newline.
         let newlined = BuildArtifacts::derive(
             &seed,
+            PACKAGE,
             &SealTier::MachineExternal(
                 Zeroizing::new(format!("{}\n", encode_machine_id_token("host-id-abc"))),
                 Zeroizing::new("secret\n".to_string()),
@@ -1261,12 +1298,12 @@ mod tests {
     fn machine_unlock_key_is_id_and_nonce_derived_and_round_trips() {
         use litmask_internal::decrypt_wrapper;
         let seed = [0x71u8; KEY_LEN];
-        let artifacts = BuildArtifacts::derive(&seed, &machine("host-id-abc"));
+        let artifacts = BuildArtifacts::derive(&seed, PACKAGE, &machine("host-id-abc"));
         let expected = derive_machine_id_key(
             MACHINE_ID_DERIVATION_CONTEXT,
             MACHINE_ID_SALT_DERIVATION_CONTEXT,
             &MachineId::new("host-id-abc").expect("non-empty"),
-            &nonce_for_wrapper(&seed),
+            litmask_internal::parse_wrapper(&artifacts.wrapper).nonce,
         );
         assert_eq!(
             artifacts.unlock_key, expected,
@@ -1286,11 +1323,12 @@ mod tests {
     #[test]
     fn machine_id_trailing_newline_is_stripped_before_derivation() {
         let seed = [0x71u8; KEY_LEN];
-        let clean = BuildArtifacts::derive(&seed, &machine("host-id-abc")).unlock_key;
+        let clean = BuildArtifacts::derive(&seed, PACKAGE, &machine("host-id-abc")).unlock_key;
         // Model a newline-bearing channel: the token arrives with a
         // trailing newline appended after its check group.
         let newline = BuildArtifacts::derive(
             &seed,
+            PACKAGE,
             &SealTier::Machine(Zeroizing::new(format!(
                 "{}\n",
                 encode_machine_id_token("host-id-abc")
@@ -1325,7 +1363,7 @@ mod tests {
     fn external_unlock_key_is_kdf_of_material_and_round_trips() {
         use litmask_internal::decrypt_wrapper;
         let seed = [0x71u8; KEY_LEN];
-        let artifacts = BuildArtifacts::derive(&seed, &external("operator secret"));
+        let artifacts = BuildArtifacts::derive(&seed, PACKAGE, &external("operator secret"));
         let expected = derive_external_unlock_key(
             EXTERNAL_UNLOCK_DERIVATION_CONTEXT,
             UnlockMaterial::new(b"operator secret").expect("non-empty"),
@@ -1345,8 +1383,8 @@ mod tests {
     #[test]
     fn external_trim_strips_one_trailing_newline_matching_runtime() {
         let seed = [0x71u8; KEY_LEN];
-        let bare = BuildArtifacts::derive(&seed, &external("secret"));
-        let newlined = BuildArtifacts::derive(&seed, &external("secret\n"));
+        let bare = BuildArtifacts::derive(&seed, PACKAGE, &external("secret"));
+        let newlined = BuildArtifacts::derive(&seed, PACKAGE, &external("secret\n"));
         assert_eq!(
             bare.unlock_key, newlined.unlock_key,
             "trailing newline must not change the derived unlock_key",
@@ -1361,7 +1399,7 @@ mod tests {
         let seed = [0x71u8; KEY_LEN];
         let out = TempDir::new().expect("out dir");
 
-        BuildArtifacts::derive(&seed, &external("operator secret")).write_to(out.path());
+        BuildArtifacts::derive(&seed, PACKAGE, &external("operator secret")).write_to(out.path());
 
         assert!(out.path().join(WRAPPER_ARTIFACT).exists());
         assert!(out.path().join(KEY_ARTIFACT).exists());

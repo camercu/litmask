@@ -2,7 +2,7 @@
 //! ([`litmask_internal::decrypt_wrapper`]).
 //!
 //! Mask keys live in the process-global [`mask_key_store`], keyed by
-//! each crate's wrapper nonce, populated by the governing `init!` seams
+//! each crate's wrapper, populated by the governing `init!` seams
 //! ([`__govern_external`] et al.) or lazily by [`__decrypt`] on the first
 //! `mask!()` call. Keying by wrapper — rather than the former single
 //! set-once cell — lets several **masking crates** coexist in one **host
@@ -98,14 +98,12 @@ fn ensure_cached(
     wrapper: &[u8; WRAPPER_LEN],
     derive_unlock: impl FnOnce() -> Result<crate::key::UnlockKey, InitError>,
 ) -> Result<(), InitError> {
-    if mask_key_store::contains(&mask_key_store::key_for(wrapper)) {
+    if mask_key_store::contains(wrapper) {
         return Ok(());
     }
     let unlock_key = derive_unlock()?;
     let mask_key_bytes = decrypt_mask_key(&unlock_key, wrapper)?;
-    mask_key_store::get_or_init(mask_key_store::key_for(wrapper), || {
-        MaskKey::new(mask_key_bytes)
-    });
+    mask_key_store::get_or_init(wrapper, || MaskKey::new(mask_key_bytes));
     Ok(())
 }
 
@@ -244,8 +242,7 @@ pub fn __decrypt_string(
 // into the unwind path and fingerprint user binaries.
 #[allow(clippy::single_match_else, clippy::manual_let_else)]
 fn mask_key_or_lazy_init(wrapper: &[u8; WRAPPER_LEN], tier: &str) -> &'static MaskKey {
-    let nonce = mask_key_store::key_for(wrapper);
-    mask_key_store::get_or_init(nonce, move || {
+    mask_key_store::get_or_init(wrapper, || {
         // Lazy-unlock rule (ADR-0001): a governing provider, if one was
         // installed by an `init!` form, supplies the unlock key for EVERY
         // wrapper regardless of tier (governed masking under a uniform

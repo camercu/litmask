@@ -23,11 +23,15 @@ _Avoid_: "master key", "litmask key", "internal key".
 The 32-byte AEAD key that encrypts the **mask key** into the **wrapper**.
 _Avoid_: "user key", "external key", "configuration key".
 
-**Seed**:
-The 32-byte build-time random value at the root of one build's
-derivation tree. Key-equivalent: it derives the mask key at every seal tier.
+**Root seed**:
+The 32-byte build-time value supplied by the operator or sourced from OS
+randomness. It is an input to artifact seed derivation.
 _Avoid_: "rng seed" in code (it's just "seed"); reserve "RNG seed" for the
 `LITMASK_RNG_SEED` env var name.
+
+**Artifact seed**:
+The 32-byte value derived from the root seed, package identity, and seal
+inputs. It derives the mask key and nonces for that package's build.
 
 **Unlock material** ([`UnlockMaterial`]):
 Operator-supplied bytes of any length from which the External-tier
@@ -247,7 +251,7 @@ _Avoid_: "lazy init", "self-initialize", "self-unlock" as separate terms
 
 **Mask-key cache**:
 The process-global store of decrypted **mask keys**, one entry per
-**masking crate**, keyed by its **wrapper nonce**.
+**masking crate**, keyed by its complete **wrapper**.
 _Avoid_: "key registry", "mask-key cell", "mask_key_store" in prose.
 
 **Governing provider**:
@@ -367,7 +371,8 @@ Unmapped: [`KEY_LEN`] (key-size constant); features `test-util`,
 
 ### Key hierarchy
 
-- One **seed** per build → derives one **mask key** and all **nonces**.
+- One **artifact seed** per package build derives one **mask key** and all
+  **nonces**.
   The **unlock key** is nonce-derived (Embedded tier; the wrapper nonce
   itself comes from the seed) or provider-supplied, never drawn from the
   seed's ChaCha20 stream.
@@ -387,10 +392,10 @@ Unmapped: [`KEY_LEN`] (key-size constant); features `test-util`,
   the Embedded tier, so nothing is stored between them. Higher seal tiers
   instead source it at runtime from a **key provider**, keeping it out of
   the binary.
-- The **seed** is persisted (debug builds only) at
+- The **root seed** is persisted (debug builds only) at
   `target/<profile>/litmask_seed.bin` so two cargo invocations in the same
   target directory produce matching artifacts.
-- Seed source priority: `LITMASK_RNG_SEED` (base64url, exactly 32 bytes,
+- Root seed source priority: `LITMASK_RNG_SEED` (base64url, exactly 32 bytes,
   any profile) → persisted seed file (debug only) → fresh OS randomness
   (persisted on debug, not on release).
 

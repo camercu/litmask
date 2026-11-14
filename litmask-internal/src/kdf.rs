@@ -2,6 +2,19 @@
 
 use crate::{KEY_LEN, MachineId, NONCE_LEN, WRAPPER_LEN, wrapper_nonce};
 
+/// Derive the build artifact seed from the root seed and the ordered,
+/// length-prefixed build identity and seal inputs.
+#[must_use]
+pub fn derive_artifact_seed(root: &[u8; KEY_LEN], fields: &[&[u8]]) -> [u8; KEY_LEN] {
+    let mut hash = blake3::Hasher::new_keyed(root);
+    hash.update(b"litmask-artifact-seed-v1");
+    for field in fields {
+        hash.update(&(field.len() as u64).to_le_bytes());
+        hash.update(field);
+    }
+    *hash.finalize().as_bytes()
+}
+
 /// BLAKE3 `derive_key` domain separator for the machine-id key
 /// derivation. The runtime `MachineIdProvider` and the build-time
 /// machine seal (`litmask-build::emit`) both derive under this context,

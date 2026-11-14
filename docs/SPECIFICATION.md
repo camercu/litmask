@@ -148,12 +148,15 @@ build helper, proc-macro, and CLI crates).
    build-dependency.
 2. User adds a one-line `build.rs`: `litmask_build::emit();`.
 3. `build.rs` runs:
-   - Sources `RNG_SEED` from `LITMASK_RNG_SEED` env var, then (debug builds
+   - Sources the root seed from `LITMASK_RNG_SEED`, then (debug builds
      only) from `target/<profile>/litmask_seed.bin`, then generates a fresh
      seed.
-   - Generates `mask_key` (32 bytes) and the **nonces** deterministically
-     from the seed. The seed is therefore as sensitive as `mask_key`
-     (§1.5.2, seed compromise).
+   - Derives an artifact seed using a keyed BLAKE3 hash with the root seed
+     as its key. The domain is `litmask-artifact-seed-v1`. The hash takes
+     the length-prefixed package name, package version, cipher and wrapper
+     format bytes, seal tier tag, decoded machine ID, and normalized external
+     material, in that order. An absent factor is an empty field. The
+     artifact seed drives `mask_key` generation and nonce derivation.
    - Derives `unlock_key` (32 bytes) for the default **Embedded** seal tier
      as `BLAKE3::derive_key("litmask-embedded-v1", wrapper_nonce)` — from the
      cleartext wrapper nonce alone, independent of the seed's key stream, so
@@ -161,9 +164,9 @@ build helper, proc-macro, and CLI crates).
      them. Higher seal tiers replace this with a provider-supplied key.
    - Encrypts `mask_key` with `unlock_key` using the configured cipher,
      producing the encrypted `mask_key` wrapper described in §1.7.3.
-   - Writes `mask_key` and `RNG_SEED` to files in `OUT_DIR`
+   - Writes `mask_key` and the artifact seed to files in `OUT_DIR`
      (`$OUT_DIR/litmask_key.bin` and `$OUT_DIR/litmask_seed.bin`). The
-     proc-macro reads these via `include_bytes!`. The plaintext `mask_key`
+     proc-macro reads both files. The plaintext `mask_key`
      is NEVER emitted via `cargo:rustc-env` because such directives are
      recorded in `target/<profile>/build/<pkg>/output` and printed verbatim
      under `cargo build -vv`, leaking the key to terminal, CI logs, and
@@ -178,12 +181,12 @@ build helper, proc-macro, and CLI crates).
      - `cargo:rerun-if-env-changed` for the tier's key-source env vars
        (`LITMASK_UNLOCK_KEY`, `LITMASK_MACHINE_ID`).
    - Never writes the derived `unlock_key` to disk (§1.7.4).
-   - In debug profile, writes `target/<profile>/litmask_seed.bin` for
-     incremental build stability.
+   - In debug profile, persists the root seed at
+     `target/<profile>/litmask_seed.bin` for incremental build stability.
    - Never prints the seed, `unlock_key`, `mask_key`, or any secret to the
-     build log (§D.1.2): no key material reaches the terminal, CI logs, or
-     build-cache snapshots.
-4. Proc-macro expansions read `mask_key` and `RNG_SEED` from `OUT_DIR` files
+     build log (§D.1.2). Cargo can record tracked environment values in
+     its build-script fingerprints. Keep the build directory private.
+4. Proc-macro expansions read `mask_key` and the artifact seed from `OUT_DIR` files
    and emit encrypted ciphertext for each `mask!` invocation, using the
    nonce derivation in §1.5.2 and the per-string blob format in §1.7.2.
 
@@ -213,6 +216,7 @@ A build is reproducible given:
 - Same Rust toolchain version
 - Same dependency versions (`Cargo.lock` pinned)
 - Same `LITMASK_RNG_SEED` value
+- Same package name and version, cipher, and normalized seal inputs
 - Same build path (or `--remap-path-prefix` applied consistently)
 
 `litmask` does not guarantee bit-identity beyond these conditions.
@@ -229,7 +233,7 @@ paths) is configured in application code, not in a config file.
 #### §1.4.1 Initialization
 
 The runtime maintains a per-wrapper **mask-key cache** of decrypted
-`mask_key`s (one entry per masking crate, keyed by its wrapper nonce;
+`mask_key`s (keyed by the complete authenticated wrapper;
 `std::sync::Mutex<HashMap>` under `std`, a single `once_cell::race::OnceBox`
 cell under `no_std`; §2.10.6) and a process-global, install-once
 **governing provider** (ADR-0001). Initialization happens via:
@@ -335,7 +339,7 @@ blobs are derived deterministically inside the `mask!` proc-macro as:
 
 ```text
 nonce = first_12_bytes(BLAKE3-keyed-hash(
-    seed,
+    artifact_seed,
     CALL_SITE_TAG
     || file_len_le || file
     || line_le
@@ -367,14 +371,11 @@ invariant the derivation must preserve is **nonce uniqueness across
 distinct plaintexts within a single rustc invocation that encrypts
 under one `mask_key`**.
 
-That scope is narrower than it looks. Each crate that uses `mask!`
-must have its own `build.rs` calling `litmask_build::emit()` (§1.4),
-which writes a fresh `litmask_key.bin` into that crate's `OUT_DIR`.
-Two crates that both depend on `litmask` therefore encrypt under two
-_different_ `mask_key` values, so a nonce collision across crates is
-harmless — collisions only matter inside the set of blobs sharing one
-`mask_key`, i.e., the blobs produced by one rustc process expanding
-one crate.
+Each masking package has its own `build.rs` calling
+`litmask_build::emit()` (§1.4). The artifact seed separates package names
+and versions even when they share a root seed. It also separates builds
+with different seal factors. Nonce collisions matter among blobs
+encrypted under the same mask key.
 
 **Why (file, line, column).** Span coordinates are
 expansion-order-independent: two `mask!()` calls at distinct source
@@ -428,16 +429,12 @@ boundary — the nonce ships in plaintext at the head of every blob.
 Keying on the seed prevents source coordinates and plaintext-length
 patterns from appearing as recognizable structure in `.rodata`.
 
-**Threat model: seed compromise.** The seed is key-equivalent:
-`mask_key` is the first 32 bytes of the ChaCha20 stream keyed by
-`seed` (§1.3.1), so an attacker who recovers the seed (via
-`LITMASK_RNG_SEED` env leakage, the debug-profile
-`target/<profile>/litmask_seed.bin` persistence file, the
-`$OUT_DIR/litmask_seed.bin` artifact, or any side-channel that exposes
-the build seed) recomputes `mask_key` and decrypts every `mask!` blob
-in that build. No seal tier protects against this: the tiers guard the
-wrapper around `mask_key`, and the seed bypasses the wrapper. Treat the
-seed with the same care as `mask_key` itself.
+**Threat model: seed compromise.** The artifact seed is key-equivalent.
+The first 32 bytes of the ChaCha20 stream it seeds are the `mask_key`
+(§1.3.1). Anyone with `$OUT_DIR/litmask_seed.bin` can recover that key
+directly. The root seed also warrants protection because it can
+reproduce artifact seeds when combined with the corresponding build
+inputs.
 
 The seed-keyed nonce above adds nothing in that case; it matters only
 while the seed stays secret, where it keeps source coordinates and
@@ -658,7 +655,7 @@ The wrapper's nonce is derived deterministically as:
 
 ```text
 wrapper_nonce = first_12_bytes(BLAKE3-keyed-hash(
-    seed,
+    artifact_seed,
     WRAPPER_TAG
 ))
 ```
@@ -677,7 +674,7 @@ material (tests, demos) mint it with `litmask keygen`.
 `litmask-build::emit()` writes the seed/key/wrapper blobs to `$OUT_DIR`
 (`litmask_seed.bin`, `litmask_key.bin`, `litmask_wrapper.bin`), consumed by
 the proc-macro at expansion and the runtime via `include_bytes!`. Under the
-debug profile it also persists the seed to `target/<profile>/litmask_seed.bin`
+debug profile it also persists the root seed to `target/<profile>/litmask_seed.bin`
 for reproducible incremental builds. `build.rs` derives the profile directory
 from `OUT_DIR` (`target/<profile>/` three ancestors up).
 
@@ -1559,11 +1556,10 @@ counterpart, the diagnostic detail names that counterpart (pinned by the
 §2.1.1.7 — Each `mask!` invocation SHALL produce ciphertext using a unique
 nonce derived per §1.5.2.
 
-§2.1.1.8 — Two builds with the same source code, same toolchain, same
-dependencies, and same `LITMASK_RNG_SEED` SHALL produce byte-identical
-ciphertext for each `mask!` invocation. The reproducibility holds across
-filesystem checkouts at different absolute paths because the nonce
-derivation hashes a `CARGO_MANIFEST_DIR`-relative file path (§1.5.2).
+§2.1.1.8 — Two builds with the same source, toolchain, dependencies,
+package name and version, cipher, seal inputs, and `LITMASK_RNG_SEED`
+SHALL produce byte-identical ciphertext for each `mask!` invocation.
+See §1.5.2 for call-site path canonicalization.
 
 §2.1.1.9 — `mask!` SHALL NOT be usable in `const` or `static` initializers.
 The compile error SHALL come from rustc's natural `E0015` diagnostic; the
@@ -2015,15 +2011,12 @@ seed-recovery channel. The only sanctioned release-profile
 `cargo:warning=` is the Embedded-floor notice (§1.3.2), which carries no
 secret.
 
-§2.4.1.6 — `emit()` SHALL generate `mask_key` deterministically from
-`RNG_SEED` using `rand_chacha::ChaCha20Rng`. (`unlock_key` is not
-seed-derived — it is nonce-derived for the Embedded tier and
-provider/machine-sourced above it, per §1.3.1.)
+§2.4.1.6 — `emit()` SHALL derive the artifact seed as specified in §1.3.1
+and use it to generate `mask_key` with `rand_chacha::ChaCha20Rng`.
 
-§2.4.1.7 — `emit()` SHALL write the plaintext `mask_key` to a binary file at
-`$OUT_DIR/litmask_key.bin` and the `RNG_SEED` to
-`$OUT_DIR/litmask_seed.bin`, to be consumed by the proc-macro via
-`include_bytes!`.
+§2.4.1.7 — `emit()` SHALL write the plaintext `mask_key` to
+`$OUT_DIR/litmask_key.bin` and the artifact seed to
+`$OUT_DIR/litmask_seed.bin`. The proc-macro reads both files.
 
 §2.4.1.8 — `emit()` SHALL NOT emit `mask_key` or `RNG_SEED` via
 `cargo:rustc-env` directives, for the leakage reasons documented in §1.3.1.
@@ -2038,10 +2031,8 @@ provider/machine-sourced above it, per §1.3.1.)
   rustc-env value, §1.3.1)
 - (release Embedded tier only) the `cargo:warning=` floor notice per §1.3.2
 
-§2.4.1.10 — `emit()` SHALL NOT write the derived `unlock_key` (or any
-secret key material) to disk; only the seed/key/wrapper blobs go to
-`$OUT_DIR` and, under the debug profile, the persisted seed (§1.7.4,
-§1.7.5).
+§2.4.1.10 — `emit()` SHALL NOT write the derived `unlock_key` to disk.
+See §1.7.5 for the build artifacts.
 
 #### §2.4.2 Configuration validation
 

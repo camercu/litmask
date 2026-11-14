@@ -32,18 +32,19 @@ litmask-build::emit()        mask!("secret") expands to:    init!(provider)? (op
 
 ## What the build writes, and who reads it
 
-Every build artifact has exactly one job and a real consumer — enforced by
-`litmask-build/tests/artifacts_have_consumers.rs`. No key material is ever
-written to disk (§1.7.4); arbitrary unlock material comes from `litmask
-keygen`.
+Every build artifact has a consumer, checked by
+`litmask-build/tests/artifacts_have_consumers.rs`. The seed and mask key
+on disk are sensitive. The runtime derives the unlock key when it needs
+to open the wrapper. See [Deployment](DEPLOYMENT.md#reproducible-builds-litmask_rng_seed)
+for how to handle the build directory.
 
 | Artifact | Written by | Read by |
 |---|---|---|
-| `$OUT_DIR/litmask_seed.bin` | `emit()` | `litmask-macros` — per-call-site nonce derivation |
+| `$OUT_DIR/litmask_seed.bin` | `emit()` | `litmask-macros` — per-call-site nonce derivation from the package's artifact seed |
 | `$OUT_DIR/litmask_key.bin` | `emit()` | `litmask-macros` — encrypts each `mask!` literal |
 | `$OUT_DIR/litmask_wrapper.bin` | `emit()` | `litmask` runtime via `include_bytes!`; `weak_mask!` expansion |
 | `LITMASK_SEAL_TIER` (rustc-env) | `emit()` | `init!` macro — form↔tier cross-check at compile time |
-| `target/<profile>/litmask_seed.bin` (debug only) | `emit()` | next `emit()` — reproducible incremental builds |
+| `target/<profile>/litmask_seed.bin` (debug only) | `emit()` | next `emit()` — root seed for incremental builds |
 
 ## Seal tiers (how the `unlock_key` is sourced)
 
@@ -71,6 +72,7 @@ stored.
   installed it supplies the key for that wrapper regardless of tier;
   otherwise only the keyless Embedded floor self-unlocks (a non-Embedded
   wrapper with no governor refuses, naming the ordering bug).
+- A cache entry belongs to the exact wrapper the runtime authenticated.
 
 ### The three usage patterns
 

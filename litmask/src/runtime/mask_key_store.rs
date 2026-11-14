@@ -1,11 +1,8 @@
-//! Process-global mask-key store, keyed by each masking crate's wrapper
-//! nonce.
+//! Process-global mask-key store, keyed by the complete wrapper.
 //!
 //! Every masking crate in a host binary carries its own wrapper (and so
-//! its own mask key). Keying the store by the wrapper's cleartext nonce
-//! — rather than the former single set-once cell — lets independent
-//! masking crates coexist, each unlocking its own wrapper (transparent
-//! masking, `docs/adr/0001`).
+//! its own mask key). Cache hits must identify the exact wrapper that
+//! was authenticated, even when two wrappers carry the same nonce.
 //!
 //! ## `&'static` contract
 //!
@@ -31,32 +28,24 @@
 //! a `no_std` mutex is a dependency not yet justified by a real embedded
 //! multi-masking-crate need (YAGNI). Lifting it later is a localized
 //! change here (a `spin`/`critical-section` `Mutex<BTreeMap>`). A second
-//! masking crate (distinct wrapper nonce) is detected and refused with a
+//! masking crate (distinct wrapper) is detected and refused with a
 //! debug diagnostic ([`crate::diagnostics::extra_masking_crate_no_std`])
 //! rather than silently fed the first crate's key.
 
-use crate::internal::{NONCE_LEN, WRAPPER_LEN, parse_wrapper};
+use crate::internal::WRAPPER_LEN;
 use crate::key::MaskKey;
 
-/// The store key for a wrapper: a copy of its cleartext nonce, under
-/// which the wrapper's decrypted mask key is cached.
-pub(super) fn key_for(wrapper: &[u8; WRAPPER_LEN]) -> [u8; NONCE_LEN] {
-    *parse_wrapper(wrapper).nonce
-}
+type Wrapper = [u8; WRAPPER_LEN];
 
 #[cfg(feature = "std")]
 static CACHE: std::sync::OnceLock<
-    std::sync::Mutex<std::collections::HashMap<[u8; NONCE_LEN], &'static MaskKey>>,
+    std::sync::Mutex<std::collections::HashMap<Wrapper, &'static MaskKey>>,
 > = std::sync::OnceLock::new();
 
-// The `no_std` cell also remembers the first wrapper's nonce, so a
-// second masking crate's distinct wrapper is detectable (see the
-// mismatch check in [`get_or_init`]) rather than silently handed the
-// first crate's key.
 #[cfg(not(feature = "std"))]
-static CACHE: super::cell::OnceCell<([u8; NONCE_LEN], MaskKey)> = super::cell::OnceCell::new();
+static CACHE: super::cell::OnceCell<(Wrapper, MaskKey)> = super::cell::OnceCell::new();
 
-/// The cached mask key for `nonce`, deriving and inserting it via
+/// The cached mask key for `wrapper`, deriving and inserting it via
 /// `derive` on first use. The returned reference is process-lifetime
 /// (see the `&'static` contract above).
 // The `*` on the entry is load-bearing, not redundant: it copies the
@@ -65,29 +54,20 @@ static CACHE: super::cell::OnceCell<([u8; NONCE_LEN], MaskKey)> = super::cell::O
 // Auto-deref would instead yield a `&MaskKey` borrowed from the guard —
 // not `'static`, and dangling past the guard.
 #[allow(clippy::explicit_auto_deref)]
-pub(super) fn get_or_init(
-    nonce: [u8; NONCE_LEN],
-    derive: impl FnOnce() -> MaskKey,
-) -> &'static MaskKey {
+pub(super) fn get_or_init(wrapper: &Wrapper, derive: impl FnOnce() -> MaskKey) -> &'static MaskKey {
     #[cfg(feature = "std")]
     {
         let mut map = CACHE
             .get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()))
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        *map.entry(nonce)
+        *map.entry(*wrapper)
             .or_insert_with(|| alloc::boxed::Box::leak(alloc::boxed::Box::new(derive())))
     }
     #[cfg(not(feature = "std"))]
     {
-        let entry = CACHE.get_or_init(|| (nonce, derive()));
-        // Single-cell store: one masking crate per no_std binary. If a
-        // second crate's wrapper nonce differs from the one that won the
-        // cell, returning this key would fail the AEAD tag with a generic
-        // error — name the real constraint in debug instead. Release stays
-        // opaque (the diagnostic and this check are debug-only).
-        #[cfg(debug_assertions)]
-        if entry.0 != nonce {
+        let entry = CACHE.get_or_init(|| (*wrapper, derive()));
+        if &entry.0 != wrapper {
             crate::diagnostics::extra_masking_crate_no_std();
         }
         &entry.1
@@ -110,22 +90,21 @@ pub(super) fn clear() {
     }
 }
 
-/// Whether `nonce`'s mask key is already cached — the per-wrapper
+/// Whether the wrapper's mask key is already cached — the per-wrapper
 /// analogue of the old single-cell `is_set`, gating the init seams'
 /// idempotent early return.
-pub(super) fn contains(nonce: &[u8; NONCE_LEN]) -> bool {
+pub(super) fn contains(wrapper: &Wrapper) -> bool {
     #[cfg(feature = "std")]
     {
         CACHE.get().is_some_and(|m| {
             m.lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .contains_key(nonce)
+                .contains_key(wrapper)
         })
     }
     #[cfg(not(feature = "std"))]
     {
-        let _ = nonce;
-        CACHE.is_set()
+        CACHE.get().is_some_and(|entry| &entry.0 == wrapper)
     }
 }
 
@@ -136,22 +115,22 @@ mod tests {
 
     // `clear()` must drop cached entries so a later `get_or_init` re-runs
     // the derive closure — the property the first-use benchmark relies on
-    // to re-measure the one-time unlock per sample. A unique nonce keeps
+    // to re-measure the one-time unlock per sample. A unique wrapper keeps
     // this independent of any other entry in the process-global cache.
     #[test]
     fn clear_drops_cached_entries_so_next_get_reinits() {
-        let nonce = [0xC1; NONCE_LEN];
+        let wrapper = [0xC1; WRAPPER_LEN];
         let mut derived = 0;
-        get_or_init(nonce, || {
+        get_or_init(&wrapper, || {
             derived += 1;
             MaskKey::new([0x00; KEY_LEN])
         });
-        assert!(contains(&nonce));
+        assert!(contains(&wrapper));
 
         clear();
-        assert!(!contains(&nonce));
+        assert!(!contains(&wrapper));
 
-        get_or_init(nonce, || {
+        get_or_init(&wrapper, || {
             derived += 1;
             MaskKey::new([0x00; KEY_LEN])
         });

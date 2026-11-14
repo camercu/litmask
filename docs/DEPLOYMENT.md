@@ -172,16 +172,18 @@ exports key material cannot serve as the source directly.
 
 ## Reproducible builds (`LITMASK_RNG_SEED`)
 
-`LITMASK_RNG_SEED` pins the build seed, so the same source and seed give
-byte-identical output. Treat the seed as a secret: it derives the
-`mask_key`, so anyone who holds it can decrypt every `mask!` string in
-that build, at every seal tier (spec §1.5.2). Store it like
-`LITMASK_UNLOCK_KEY` and never commit it. Every build also writes a copy
-to its `OUT_DIR`, and a debug build without the variable keeps one in
-`target/<profile>/litmask_seed.bin` (`target/<triple>/<profile>/` under
-`--target`). The same `OUT_DIR` holds the plaintext `mask_key`
-(`litmask_key.bin`), so treat a build's whole `target/` directory as
-secret: never cache or publish it, CI caches included.
+`LITMASK_RNG_SEED` pins the root seed. Reproduce the masked ciphertext
+with the same source, package name and version, toolchain, dependencies,
+cipher, seed, and seal inputs. Store the root seed like
+`LITMASK_UNLOCK_KEY`. Debug builds without the variable persist a root
+seed in `target/<profile>/litmask_seed.bin`.
+
+Keep the build directory private. `OUT_DIR` contains the derived artifact
+seed and plaintext mask key. Either can expose the masked strings in that
+package. Cargo's build-script fingerprints can also contain the original
+values of tracked environment variables, including `LITMASK_UNLOCK_KEY`.
+Exclude build directories containing production key material from shared
+caches and published artifacts.
 
 ## Recommended release profile
 

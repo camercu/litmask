@@ -4,7 +4,7 @@
 //! Rust binaries. Each call to [`mask!`] encrypts its literal at
 //! compile time with an AEAD cipher (ChaCha20-Poly1305 or
 //! AES-256-GCM); the runtime decrypts on first use, after a
-//! process-global mask key is recovered from the embedded wrapper
+//! mask key is recovered from its package's embedded wrapper
 //! using an unlock key that a [`KeyProvider`] sources at runtime. The
 //! keyless Embedded floor derives that key from the wrapper's public
 //! nonce (no `init!` needed); stronger providers source the key from

@@ -10,7 +10,7 @@
 
 #![cfg(feature = "std")]
 
-use litmask_internal::test_util::{build_blob, build_embedded_wrapper};
+use litmask_internal::test_util::{build_blob, build_embedded_wrapper, build_wrapper};
 use litmask_internal::{KEY_LEN, NONCE_LEN};
 
 #[test]
@@ -25,7 +25,7 @@ fn two_masking_crates_decrypt_independently() {
     let blob_b = build_blob(&mask_key_b, &[2u8; NONCE_LEN], b"bravo-secret-zzyx");
 
     // Same process, same global cache. The per-wrapper cache derives and
-    // caches each crate's mask key under its own wrapper nonce; the old
+    // caches each crate's mask key under its own wrapper; the old
     // single cell would cache crate A's key and fail crate B's AEAD tag.
     let a = litmask::__internal::__decrypt(&blob_a, &wrapper_a, "embedded");
     let b = litmask::__internal::__decrypt(&blob_b, &wrapper_b, "embedded");
@@ -37,4 +37,22 @@ fn two_masking_crates_decrypt_independently() {
     // A's key is unaffected by crate B having been cached after it).
     let a_again = litmask::__internal::__decrypt(&blob_a, &wrapper_a, "embedded");
     assert_eq!(a_again, b"alpha-secret-quux");
+}
+
+#[test]
+fn cached_embedded_wrapper_cannot_unlock_an_external_wrapper_with_the_same_nonce() {
+    let seed = [0xC7; KEY_LEN];
+    let mask_key = [0xC8; KEY_LEN];
+    let embedded = build_embedded_wrapper(&mask_key, &seed);
+    let external = build_wrapper(&[0xC9; KEY_LEN], &mask_key, &seed);
+    let blob = build_blob(&mask_key, &[0xCA; NONCE_LEN], b"external startup guard");
+
+    assert_eq!(
+        litmask::__internal::__decrypt(&blob, &embedded, "embedded"),
+        b"external startup guard",
+    );
+    assert!(
+        std::panic::catch_unwind(|| litmask::__internal::__decrypt(&blob, &external, "external"))
+            .is_err()
+    );
 }
