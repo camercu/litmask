@@ -4,10 +4,11 @@
 //! runtime value fails the wrapper's AEAD check, so `init!` returns
 //! `Err` and the canary below never prints.
 
-use litmask::{EnvVarProvider, init, mask};
+use litmask::{EnvVarProvider, KeyProvider, init, mask};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    init!(EnvVarProvider::default())?;
+    let provider: Box<dyn KeyProvider> = Box::new(EnvVarProvider::default());
+    init!(provider)?;
     // MUST match `CANARY` in tests/external_tier_e2e.rs — the test asserts
     // this exact string appears in captured stdout.
     println!("{}", mask!("external-tier-roundtrip-canary-9f3a2c"));

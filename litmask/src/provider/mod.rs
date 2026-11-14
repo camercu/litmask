@@ -60,6 +60,7 @@ pub(crate) fn derive_nonempty_material(material: &[u8]) -> Result<UnlockKey, Key
 /// The `&self` receiver permits stateful providers (cached lookups,
 /// network clients). Implementations must be `Send + Sync` so providers
 /// can be passed to [`crate::init!`] in multithreaded contexts.
+/// Pass a `Box<dyn KeyProvider>` to choose the provider at runtime.
 ///
 /// # Examples
 ///
@@ -92,6 +93,12 @@ pub trait KeyProvider: Send + Sync {
     /// Returns [`KeyError`] when the underlying source is unavailable
     /// or returns malformed data.
     fn unlock_key(&self) -> Result<UnlockKey, KeyError>;
+}
+
+impl KeyProvider for alloc::boxed::Box<dyn KeyProvider> {
+    fn unlock_key(&self) -> Result<UnlockKey, KeyError> {
+        (**self).unlock_key()
+    }
 }
 
 // Object-safety check enforced at compile time.
