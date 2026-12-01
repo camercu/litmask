@@ -79,7 +79,7 @@ consumers — verify with `just ci` (not just the crate's own tests).
 
 - Test-first TDD for every behavior change: write test first, observe red,
   implement, observe green.
-- Commits: Conventional Commits (enforced by commitlint), atomic (one
+- Commits: Conventional Commits (enforced by cocogitto), atomic (one
   logical change), with pathspec (`git commit -- path1 path2`). No
   `Co-Authored-By` trailers.
 - Comments: Ousterhout style — capture WHY / invariants / contracts only.

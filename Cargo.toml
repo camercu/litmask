@@ -32,14 +32,14 @@ categories = ["cryptography", "no-std"]
 # crates.io publishing is enabled. The intra-workspace dependencies below
 # carry explicit `version` requirements (cargo strips `path` on publish and
 # resolves the registry version), so cargo-deny's `allow-wildcard-paths` no
-# longer applies — they are versioned, not wildcards. Automated publishing
-# is driven by `.releaserc.json`'s `semantic-release-cargo` `publish` field.
+# longer applies — they are versioned, not wildcards. release.yml publishes
+# every workspace crate whose `publish` is unset.
 publish = true
 
 # Intra-workspace dependencies: dual `path` + `version`. The `version` is
-# required for registry publish. `semantic-release-cargo` bumps versions by
-# regex-rewriting every line that *starts* with `version =` in this file
-# (`/^version\s*=.*/gm`), so each requirement is given its own
+# required for registry publish. `just set-version` bumps versions by
+# rewriting every line that *starts* with `version =` in this file, so each
+# requirement is given its own
 # `version = "x"` line via the sub-table form below; an inline table would
 # hide the requirement mid-line and leave it stale (breaking sibling
 # resolution on the next minor bump). Member crates inherit these via

@@ -18,3 +18,4 @@ cargo-semver-checks 0.50.0
 cargo-fuzz 0.13.1
 hyperfine 1.20.0
 nodejs 22.22.2
+cocogitto 6.5.0

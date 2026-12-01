@@ -25,8 +25,7 @@ script will refuse to run without `nix-shell` on `$PATH`.
    `rust-toolchain.toml` — no `rustup`).
 3. Verifies every tool in `.tool-versions` matches the active
    environment (`just check-tool-versions`).
-4. Installs Node devDependencies for commitlint (`npm ci`).
-5. Installs git hooks via `pre-commit install`.
+4. Installs git hooks via `pre-commit install`.
 
 After setup, prefer running every dev command inside `nix-shell` so
 PATH resolves to the pinned tool versions; the hook layer wraps its
@@ -69,7 +68,7 @@ Three tiers, wired into the local clone by `just setup`:
 | ------------ | ---------- | --------------------------------------------------------------- |
 | `pre-commit` | every commit | `just pre-commit` — fmt-check, lint-typos, lint-taplo, lint-markdown, `cargo check` |
 | `pre-push`   | every push   | `just pre-push` — `just lint test test-examples check-no-default doc` (a subset of `just ci`) |
-| `commit-msg` | every commit | `commitlint` against Conventional Commits                       |
+| `commit-msg` | every commit | `cog verify` against Conventional Commits                       |
 
 Push hooks are deliberately a fast subset, not a mirror: `pre-push`
 trades lanes for push latency, and its recipe body is the list of what
@@ -109,11 +108,11 @@ If a hook fails because tool versions drifted (e.g., after a
 Conventional Commits, enforced by:
 
 - The `commit-msg` git hook (locally).
-- The `commitlint` CI job (on every push **and** every PR).
+- The `commit-check` CI job (on every push **and** every PR).
 
 The release pipeline parses the commit log to drive version bumps
-and CHANGELOG.md sections (see `.releaserc.json`); deviating from
-the convention silently drops your commit from the next release.
+and CHANGELOG.md sections (see `cog.toml`); deviating from the
+convention drops your commit from the next release.
 
 ## CI surface
 
@@ -123,13 +122,13 @@ the convention silently drops your commit from the next release.
 | Latest stable advisory | latest stable    | Blocks PR merge — drives `.tool-versions` bumps.          |
 | Semver check          | latest stable     | Advisory (`continue-on-error`); stable, not the MSRV pin.  |
 | Fuzz (10s budget)     | nightly           | Blocks PR merge.                                          |
-| Commitlint            | n/a              | Blocks PR merge / push.                                   |
-| Release notes         | n/a              | Blocks PR merge; a red run on `main` also blocks the release. |
+| Commit check          | n/a              | Blocks PR merge / push.                                   |
+| Release check         | latest stable    | Blocks PR merge; a red run on `main` also blocks the release. |
 | MSRV                  | `rust-version`    | Blocks PR merge — builds on the declared MSRV toolchain.  |
 | Dependency advisories | `.tool-versions`  | Scheduled daily, not on PRs — see below.                  |
 
 Dependabot opens weekly update PRs. `.github/dependabot.yml` lists the
-ecosystems it covers and says why npm is not one of them.
+ecosystems it covers.
 
 `.github/workflows/audit.yml` re-runs `just lint-deny` on a weekly cron
 (and on `workflow_dispatch`). It exists because the RustSec database and
@@ -140,36 +139,43 @@ failure to it.
 
 ## Release
 
-Releases are driven by
-[semantic-release](https://semantic-release.gitbook.io/) with the
-[semantic-release-cargo](https://www.npmjs.com/package/semantic-release-cargo)
-plugin in `.github/workflows/release.yml`:
+[cocogitto](https://docs.cocogitto.io/) cuts releases in
+`.github/workflows/release.yml`:
 
 1. Every push to `main` runs CI; on success `release.yml` fires
-   (workflow_run trigger gated on `conclusion == 'success'`).
-2. `just release` runs `npx semantic-release`, which analyzes the
-   commit history since the last `v*` tag and either skips (no
-   release-worthy commits) or computes the next version.
-3. On a bump, the workflow updates `Cargo.toml` + `Cargo.lock`,
-   appends to `CHANGELOG.md`, pushes a `chore(release): <version>`
-   commit to `main`, tags `v<version>`, and cuts a GitHub Release.
+   (workflow_run trigger gated on `conclusion == 'success'`). A
+   Dependabot merge dispatches CI from `dependabot-merge.yml`, which
+   releases the same way.
+2. `just release` (`scripts/release.sh`) releases only when a commit
+   since the last `v*` tag changed a file that a published crate
+   ships. A `Cargo.lock`-only change counts when it changes a
+   published crate's non-dev dependency tree. Before 1.0.0 a
+   breaking change bumps the minor version.
+3. `cog bump` runs `just set-version`, which rewrites every
+   `version =` line in `Cargo.toml` and updates both lockfiles
+   (`Cargo.lock`, `litmask/fuzz/Cargo.lock`). It then prepends to
+   `CHANGELOG.md`, commits `chore(version): v<version>`, and tags
+   `v<version>`.
+4. Later jobs check the packages (`cargo publish --workspace
+   --dry-run`), push the commit and tag, publish every workspace
+   crate to crates.io (`scripts/publish-crates.sh`), and cut a
+   GitHub Release. No job both builds code and holds a write token.
 
-To preview a release locally from a clean working tree:
+`just test-release` runs the whole flow against throwaway
+repositories. To preview the next version on a clean tree:
 
 ```sh
-npm ci
-GITHUB_TOKEN=<personal-token> npx semantic-release --dry-run
+cog bump --auto --dry-run
 ```
 
-**GitHub setup requirement:** the `release` job uses the `release`
-environment. The first successful release requires this environment
-to exist in the repository's GitHub settings (Settings →
-Environments → New environment → "release"). The `CRATES_API_KEY`
-secret can be added there once crates.io publish is enabled in
-`.releaserc.json` (currently `publish: false`). Because the release
-job pushes commits + tags directly to `main`, any branch-protection
-rules must permit pushes from `github-actions[bot]` (or be relaxed
-for this workflow's `GITHUB_TOKEN`).
+A failed run after the tag push is retried by dispatching
+`release.yml` with the tag; each publish step skips what already
+exists.
+
+**GitHub setup requirement:** the publish jobs use the `release`
+environment, which holds the `CARGO_REGISTRY_TOKEN` secret. The push
+job pushes commits and tags directly to `main`, so branch protection
+must permit pushes from `github-actions[bot]`.
 
 ## Reporting issues
 

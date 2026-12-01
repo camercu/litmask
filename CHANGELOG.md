@@ -1,3 +1,10 @@
+# Changelog
+
+All notable changes to this project are documented in this file. Entries
+from 0.21.7 back were written by semantic-release; later ones by
+cocogitto.
+
+- - -
 ## [0.21.7](https://github.com/camercu/litmask/compare/v0.21.6...v0.21.7) (2026-10-25)
 
 ### Bug Fixes

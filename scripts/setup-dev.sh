@@ -3,7 +3,7 @@
 #
 # Every pinned tool comes from `shell.nix`; this script only generates
 # `rust-toolchain.toml`, verifies the pins, and installs the things nix
-# does not own (npm devDependencies, git hooks). Safe to re-run.
+# does not own (git hooks). Safe to re-run.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -53,9 +53,6 @@ nix-shell --run '
     # so a misaligned nix-shell surfaces here instead of in CI.
     echo "litmask: setup-dev — verifying pinned tools…"
     just check-tool-versions
-
-    echo "litmask: setup-dev — installing Node devDependencies for commitlint…"
-    npm ci --no-audit --no-fund
 
     # pre-commit refuses to install while core.hooksPath is set, even
     # when it points at the default location — which leaves `just setup`

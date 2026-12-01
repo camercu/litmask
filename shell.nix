@@ -145,6 +145,8 @@ pkgs.mkShell {
     taplo
     markdownlint-cli2
     actionlint
+    cocogitto
+    jq
     nodejs_22
     # The pinned nixpkgs revision already ships these at the pinned
     # versions, so they need no override.

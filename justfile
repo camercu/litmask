@@ -273,7 +273,7 @@ _cov-purge:
 # dirs) instead of under target/. Sweep after every coverage recipe
 # (and in `clean`) so the fallout never lingers in the tree.
 _profraw-purge:
-    find . -name '*.profraw' -not -path '*/target/*' -not -path './node_modules/*' -delete
+    find . -name '*.profraw' -not -path '*/target/*' -delete
 
 coverage *flags: _cov-purge && _profraw-purge
     cargo llvm-cov nextest --workspace --all-features {{flags}}
@@ -616,6 +616,7 @@ check-tool-versions:
                 actual=$(basename "$(dirname "${RUST_NIGHTLY_BIN:-/nonexistent}")" \
                     | sed -n 's/.*nightly-\([0-9][0-9-]*\)$/\1/p') ;;
             hyperfine) actual=$(hyperfine --version | awk '{print $2}') ;;
+            cocogitto)     actual=$(cog --version | awk '{print $2}') ;;
             nodejs)        actual=$(node --version | sed 's/^v//') ;;
             *)
                 # Loud failure: a new entry in `.tool-versions` without
@@ -812,21 +813,41 @@ fuzz duration="10":
 
 # ── Release ─────────────────────────────────────────────────
 
-# Invoked by .github/workflows/release.yml after a successful CI run on
-# main. semantic-release reads .releaserc.json; the
-# `semantic-release-cargo` plugin (`publish: true`) bumps every crate's
-# version in its `prepare` hook, then publishes the whole workspace with
-# `cargo publish --workspace` (dep-ordered, index-aware — a recent-cargo
-# feature). The workflow runs this step with `RUSTUP_TOOLCHAIN=stable` so
-# the publish floats to latest while CI stays pinned at the MSRV.
+# Bump the version from the commits since the last tag, commit it with the
+# changelog, and tag it. Pushes and publishes nothing:
+# .github/workflows/release.yml runs this once after a successful CI run on
+# main, then checks the result (`cargo publish --workspace --dry-run`) and
+# pushes and publishes it in later jobs. cocogitto reads cog.toml and calls
+# `set-version` before its bump commit. When nothing since the last tag
+# needs a release, this leaves HEAD alone and exits 0.
+#
+# A release is due only when a published crate changed: a file one of them
+# packages, or a Cargo.lock change to the normal or build dependencies they
+# compile. A dev-dependency bump releases nothing. Once a release is due,
+# every commit type in the range counts toward the bump.
+#
+# Two cases where `cog bump --auto` alone is wrong, both pinned by
+# `just test-release`:
+# - Before 1.0.0 it bumps a breaking change by the commit's type, so `fix!`
+#   gives a patch release and `refactor!` gives none. A breaking change must
+#   bump the minor version.
+# - With no tag it starts from 0.0.0 and would lower the Cargo.toml version.
+#   The last tag must therefore match Cargo.toml before any bump.
 release:
-    npm ci
-    npx semantic-release
+    ./scripts/release.sh
 
-# Tests the release pipeline's commit filter (scripts/release/) against
-# throwaway fixture repos, and the release config through the stock plugins.
-# CI's `release-notes` job runs the same tests on every push and PR; run
-# this after touching npm deps, .releaserc.json or scripts/release/.
-release-check:
-    npm ci --no-audit --no-fund
-    node --test scripts/release/*.test.mjs
+# Run `just release` against commit sequences in a scratch repository and
+# check the tags it cuts, then the publish scripts against stubs.
+test-release:
+    ./scripts/test-release.sh
+
+# Set the workspace version: every line of the root Cargo.toml that starts
+# with `version =`, which is [workspace.package] and the requirement of
+# each intra-workspace dependency. Then relock the workspace and the fuzz
+# crate, which depends on it by path. `just test-release` checks that the
+# bump rewrites exactly those lines.
+set-version version:
+    sed -i.bak -E 's/^version = ".*"/version = "{{version}}"/' Cargo.toml
+    rm Cargo.toml.bak
+    cargo update --workspace
+    cargo update --manifest-path litmask/fuzz/Cargo.toml --workspace

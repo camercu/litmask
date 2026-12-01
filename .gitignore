@@ -19,9 +19,6 @@
 .DS_Store
 Thumbs.db
 
-# Node (commitlint, semantic-release)
-/node_modules/
-
 # LLVM profiling data (cargo-llvm-cov)
 *.profraw
 *.profdata
