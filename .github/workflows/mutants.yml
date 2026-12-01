@@ -26,6 +26,9 @@ jobs:
     # mutation can surface equivalent mutants that aren't real gaps. A
     # dead harness must never look green. On demand, the same
     # checks over every mutant.
+    # Dependabot PRs only bump dependencies; mutating unchanged code tests
+    # nothing new, so they skip this job.
+    if: github.event.pull_request.user.login != 'dependabot[bot]'
     name: Mutation
     runs-on: ubuntu-latest
     steps:
