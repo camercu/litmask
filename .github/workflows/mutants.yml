@@ -1,0 +1,70 @@
+name: Mutants
+
+# On a pull request: mutation-test the code the PR changes. A full sweep
+# runs only on demand, from the Actions tab or `gh workflow run
+# mutants.yml`. It also finds a survivor made by weakening a test, which
+# no diff shows.
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  mutants:
+    # Diff-scoped mutation testing: on a PR, mutates only the lines it changes
+    # and checks the suite still goes red, catching new tests too weak to
+    # notice a bug (an efficacy gap coverage can't see). Split trust
+    # levels: harness *health* (`mutants-verify` — the config hasn't
+    # rotted into excluding everything) is a required step, while
+    # *survivors* are advisory (step-level continue-on-error) because
+    # mutation can surface equivalent mutants that aren't real gaps. A
+    # dead harness must never look green. On demand, the same
+    # checks over every mutant.
+    name: Mutation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Parse .tool-versions
+        id: tools
+        run: |
+          while read -r name version; do
+            echo "${name//-/_}=${version}" >> "$GITHUB_OUTPUT"
+          done < <(grep -v '^#' .tool-versions | grep -v '^$')
+
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.tools.outputs.rust }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: ". -> target"
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: just@${{ steps.tools.outputs.just }},cargo-nextest@${{ steps.tools.outputs.cargo_nextest }},cargo-mutants@${{ steps.tools.outputs.cargo_mutants }}
+
+      # Required: config integrity (fail-closed guard).
+      - name: just mutants-verify
+        run: just mutants-verify
+
+      # Advisory: surviving mutants on the changed lines.
+      - name: just mutants-diff
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        env:
+          BASE: origin/${{ github.base_ref }}
+        run: just mutants-diff "$BASE"
+
+      - name: just mutants
+        if: github.event_name == 'workflow_dispatch'
+        continue-on-error: true
+        run: just mutants
