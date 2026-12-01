@@ -131,7 +131,7 @@ the convention silently drops your commit from the next release.
 Dependabot opens weekly update PRs. `.github/dependabot.yml` lists the
 ecosystems it covers and says why npm is not one of them.
 
-`.github/workflows/audit.yml` re-runs `just lint-deny` on a daily cron
+`.github/workflows/audit.yml` re-runs `just lint-deny` on a weekly cron
 (and on `workflow_dispatch`). It exists because the RustSec database and
 crates.io yank state change without any commit here: an unchanged
 `Cargo.lock` that passed yesterday can fail today. Push/PR triggers alone

@@ -16,8 +16,8 @@ name: Audit
 
 on:
   schedule:
-    # Off the hour: GitHub delays cron jobs scheduled at peak times.
-    - cron: "17 6 * * *"
+    # Weekly on Monday, off the hour: GitHub delays cron jobs scheduled at peak times.
+    - cron: "17 6 * * 1"
   workflow_dispatch:
 
 permissions:
