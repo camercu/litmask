@@ -12,7 +12,7 @@ use proc_macro2::TokenStream as TokenStream2;
 use syn::parse::{Parse, ParseStream};
 use syn::{LitStr, Token, parse_macro_input};
 
-use crate::common::{FailTag, compile_error, env_failure, mask_str};
+use crate::common::{FailTag, Inputs, compile_error, env_failure, mask_str};
 
 const MACRO_NAME: &str = "mask_env";
 const NON_LITERAL_DETAIL: &str = "requires a string literal name";
@@ -64,7 +64,13 @@ pub(crate) fn expand(input: TokenStream) -> TokenStream {
     // diagnostics are decided in `env_error_tokens`, which is testable
     // without touching the process environment.
     match std::env::var(name.value()) {
-        Ok(value) => mask_str(name.span(), value.into_bytes()).into(),
+        Ok(value) => {
+            let mut inputs = Inputs::default();
+            inputs.env(&name);
+            inputs
+                .around(mask_str(name.span(), value.into_bytes()))
+                .into()
+        }
         Err(err) => env_error_tokens(&err, &name, custom_msg.as_ref()).into(),
     }
 }

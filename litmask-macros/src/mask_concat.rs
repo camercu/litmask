@@ -15,7 +15,7 @@ use syn::punctuated::Punctuated;
 use syn::spanned::Spanned;
 use syn::{LitStr, Token, parse_macro_input};
 
-use crate::common::{FailTag, compile_error, env_failure, include_relative_path, mask_str};
+use crate::common::{FailTag, Inputs, compile_error, env_failure, include_relative_path, mask_str};
 
 const MACRO_NAME: &str = "mask_concat";
 const INVALID_DETAIL: &str =
@@ -31,13 +31,14 @@ pub(crate) fn expand(input: TokenStream) -> TokenStream {
     // the `mask_concat!` invocation, matching stdlib `include_str!`.
     let call_file = proc_macro::Span::call_site().file();
     let mut acc = String::new();
+    let mut inputs = Inputs::default();
     for arg in &args {
-        match arg.resolve(&call_file) {
+        match arg.resolve(&call_file, &mut inputs) {
             Ok(s) => acc.push_str(&s),
             Err(e) => return e.to_compile_error().into(),
         }
     }
-    mask_str(span, acc.into_bytes()).into()
+    inputs.around(mask_str(span, acc.into_bytes())).into()
 }
 
 struct MaskConcatArgs(Punctuated<MaskConcatArg, Token![,]>);
@@ -68,19 +69,20 @@ impl MaskConcatArg {
         }
     }
 
-    fn resolve(&self, call_file: &str) -> syn::Result<String> {
+    fn resolve(&self, call_file: &str, inputs: &mut Inputs) -> syn::Result<String> {
         match self {
             Self::Resolved(value, _) => Ok(value.clone()),
             Self::Concat(args, _) => {
                 let mut s = String::new();
                 for arg in args {
-                    s.push_str(&arg.resolve(call_file)?);
+                    s.push_str(&arg.resolve(call_file, inputs)?);
                 }
                 Ok(s)
             }
             Self::IncludeStr(path_lit, _) => {
                 let path_str = path_lit.value();
                 let resolved = include_relative_path(call_file, &path_str);
+                inputs.file(path_lit);
                 fs::read_to_string(&resolved).map_err(|e| {
                     compile_error(
                         path_lit.span(),
@@ -92,6 +94,7 @@ impl MaskConcatArg {
             }
             Self::Env(name_lit, _) => {
                 let name = name_lit.value();
+                inputs.env(name_lit);
                 std::env::var(&name).map_err(|e| {
                     let (tag, detail) = env_failure(&e, &name, "nested env!: ");
                     compile_error(name_lit.span(), MACRO_NAME, tag, &detail)
