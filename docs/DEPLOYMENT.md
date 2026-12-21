@@ -25,8 +25,8 @@ LITMASK_UNLOCK_KEY='…' ./my_app
 ```
 
 The seal tier is uniform by construction — it is fixed by the shared build
-environment, so a dependency graph is uniformly Embedded, External, or
-Machine. There is no per-library configuration. A masking library that
+environment, so a dependency graph is uniformly Embedded, External,
+Machine, or MachineExternal. There is no per-library configuration. A masking library that
 calls `init!` (or masks in a `static`/constructor before the host's
 governing init! runs) seizes governance from the host and must be treated
 as a bug. See
