@@ -1419,6 +1419,7 @@ Build crate (`litmask-build`):
 - `litmask-internal` (AEAD, KDF, wire format)
 - `rand_chacha` / `rand_core` (seedable ChaCha20 CSPRNG for the mask key)
 - `getrandom` (OS entropy for the seed)
+- `fs4` (cross-process lock for the debug root seed)
 - `zeroize` (wipe derived secrets)
 
 CLI crate (`litmask-cli`):
@@ -1997,7 +1998,8 @@ environment variable.
 
 §2.4.1.3 — In debug profile, `emit()` SHALL source `RNG_SEED` in priority
 order: `LITMASK_RNG_SEED` env var, then `target/<profile>/litmask_seed.bin`,
-then generate fresh and persist to `target/<profile>/litmask_seed.bin`.
+then generate and persist a fresh seed at that path. Concurrent build
+scripts share an exclusive file lock while reading or replacing the root seed.
 
 §2.4.1.4 — In release profile, `emit()` SHALL source `RNG_SEED` from
 `LITMASK_RNG_SEED` env var if set; otherwise generate fresh and NOT persist.

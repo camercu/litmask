@@ -534,21 +534,38 @@ fn source_seed_with_env_and_profile(
         let seed = decode_env_seed(&raw);
         return (seed, SeedSource::Env);
     }
+    if profile == Profile::Release {
+        return (fresh_seed(), SeedSource::Fresh);
+    }
+
     let persist_path = profile_dir.join(SEED_ARTIFACT);
-    if profile == Profile::Debug {
-        if let Ok(bytes) = fs::read(&persist_path) {
-            let bytes = Zeroizing::new(bytes);
-            if let Ok(seed) = <[u8; KEY_LEN]>::try_from(bytes.as_slice()) {
-                return (seed, SeedSource::Persist);
-            }
+    // Keep the lock on a separate file so opening or repairing a corrupt
+    // seed never truncates a seed that another process has just published.
+    let lock_path = persist_path.with_extension("lock");
+    let lock = fs::File::options()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(&lock_path)
+        .unwrap_or_else(|err| panic!("open {}: {err}", lock_path.display()));
+    fs4::FileExt::lock(&lock).unwrap_or_else(|err| panic!("lock {}: {err}", lock_path.display()));
+
+    if let Ok(bytes) = fs::read(&persist_path) {
+        let bytes = Zeroizing::new(bytes);
+        if let Ok(seed) = <[u8; KEY_LEN]>::try_from(bytes.as_slice()) {
+            return (seed, SeedSource::Persist);
         }
     }
+    let seed = fresh_seed();
+    write_secret(&persist_path, &seed);
+    (seed, SeedSource::Fresh)
+}
+
+fn fresh_seed() -> [u8; KEY_LEN] {
     let mut seed = [0u8; KEY_LEN];
     getrandom::fill(&mut seed).expect("OS RNG failure during litmask seed generation");
-    if profile == Profile::Debug {
-        write_secret(&persist_path, &seed);
-    }
-    (seed, SeedSource::Fresh)
+    seed
 }
 
 /// Decode a base64url-encoded 32-byte seed from `LITMASK_RNG_SEED`.

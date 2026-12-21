@@ -1,9 +1,9 @@
 //! Build-script invocations sharing a seed must still isolate their artifacts.
 
 use std::path::Path;
-use std::process::Command;
+use std::process::{Command, Stdio};
 
-use litmask_internal::{KEY_ARTIFACT, NONCE_LEN, WRAPPER_ARTIFACT};
+use litmask_internal::{KEY_ARTIFACT, KEY_LEN, NONCE_LEN, SEED_ARTIFACT, WRAPPER_ARTIFACT};
 
 #[test]
 fn pinned_seed_separates_packages_and_seal_factors() {
@@ -87,4 +87,50 @@ fn pinned_seed_separates_packages_and_seal_factors() {
     distinct(&machine, &two_factor);
     distinct(&external, &two_factor);
     assert_eq!(artifacts(&two_factor), artifacts(&repeated));
+}
+
+#[test]
+fn concurrent_debug_builds_agree_on_the_repaired_root_seed() {
+    let target = tempfile::tempdir().unwrap();
+    let profile = target.path().join("debug");
+    std::fs::create_dir_all(&profile).unwrap();
+    let root = profile.join(SEED_ARTIFACT);
+    std::fs::File::create(&root)
+        .unwrap()
+        .set_len(16 * 1024 * 1024)
+        .unwrap();
+
+    let builds: Vec<_> = (0..8)
+        .map(|slot| {
+            let out = profile.join("build").join(slot.to_string()).join("out");
+            std::fs::create_dir_all(&out).unwrap();
+            let child = Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "pinned_seed_separates_packages_and_seal_factors"])
+                .env("LITMASK_TEST_EMIT_CHILD", "1")
+                .env("OUT_DIR", &out)
+                .env("PROFILE", "debug")
+                .env("CARGO_PKG_NAME", "parallel-package")
+                .env("CARGO_PKG_VERSION", "1.0.0")
+                .env_remove("LITMASK_RNG_SEED")
+                .env_remove("LITMASK_UNLOCK_KEY")
+                .env_remove("LITMASK_MACHINE_ID")
+                .stdout(Stdio::null())
+                .spawn()
+                .unwrap();
+            (out, child)
+        })
+        .collect();
+
+    let seeds: Vec<_> = builds
+        .into_iter()
+        .map(|(out, mut child)| {
+            assert!(child.wait().unwrap().success());
+            std::fs::read(out.join(SEED_ARTIFACT)).unwrap()
+        })
+        .collect();
+    assert_eq!(std::fs::metadata(root).unwrap().len(), KEY_LEN as u64);
+    assert!(
+        seeds.iter().all(|seed| seed == &seeds[0]),
+        "concurrent build scripts derived different artifact seeds from one profile",
+    );
 }
