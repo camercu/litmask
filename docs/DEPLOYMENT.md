@@ -180,7 +180,9 @@ seed in `target/<profile>/litmask_seed.bin`.
 
 Keep the build directory private. `OUT_DIR` contains the derived artifact
 seed and plaintext mask key. Either can expose the masked strings in that
-package. Cargo's build-script fingerprints can also contain the original
+package. On Unix, litmask writes the seed and key files owner-only
+(mode 0600); Cargo's own files keep your umask. Cargo's build-script
+fingerprints can also contain the original
 values of tracked environment variables, including `LITMASK_UNLOCK_KEY`.
 Exclude build directories containing production key material from shared
 caches and published artifacts.

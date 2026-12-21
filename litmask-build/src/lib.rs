@@ -583,8 +583,23 @@ fn decode_env_seed(raw: &OsString) -> [u8; KEY_LEN] {
     seed
 }
 
+/// Write `contents` readable by the owner only on Unix. The mode is set
+/// on the open file before writing, so neither the umask nor a file left
+/// with wider permissions by an earlier build exposes the new contents.
+/// Windows keeps the build directory's inherited ACL.
 fn write_secret(path: &Path, contents: &[u8]) {
-    fs::write(path, contents).unwrap_or_else(|e| panic!("write {}: {e}", path.display()));
+    use std::io::Write as _;
+
+    let fail = |e: std::io::Error| -> ! { panic!("write {}: {e}", path.display()) };
+    let mut options = fs::File::options();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    let mut file = options.open(path).unwrap_or_else(|e| fail(e));
+    #[cfg(unix)]
+    file.set_permissions(std::os::unix::fs::PermissionsExt::from_mode(0o600))
+        .unwrap_or_else(|e| fail(e));
+    file.write_all(contents).unwrap_or_else(|e| fail(e));
 }
 
 fn profile_dir_of(out_dir: &Path) -> PathBuf {
