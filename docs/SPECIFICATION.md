@@ -2059,9 +2059,10 @@ as the process-global governing provider.
 §2.5.1.3 — `UnlockKey` SHALL be a newtype wrapping `[u8; 32]` with `Drop`
 zeroing its contents.
 
-§2.5.1.4 — `UnlockKey` SHALL provide a `derive(material: &[u8])`
-constructor that normalizes arbitrary-length material via
-`KDF("litmask-unlock-v1", material)`, plus a constructor from `[u8; 32]`.
+§2.5.1.4 — `UnlockKey` SHALL provide a `derive(material: UnlockMaterial<'_>)`
+constructor that normalizes non-empty, arbitrary-length material via
+`KDF("litmask-unlock-v1", material)`. The raw `[u8; 32]` constructor is
+crate-private.
 External-tier providers SHALL build their key through `derive`, never by
 treating the material as an encoded key.
 
