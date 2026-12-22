@@ -41,11 +41,14 @@ fn masked_counterpart(last_segment: &str, serde_enabled: bool) -> Option<Path> {
 
 /// Swap a struct/enum item's derives unless it opts out: strip an
 /// `#[unmasked_derive]` marker and, when absent, rewrite the recognized
-/// plain derives to their masking counterparts.
-pub(super) fn swap_item_derives(attrs: &mut Vec<Attribute>, serde_enabled: bool) {
-    if !take_opt_out(attrs) {
+/// plain derives to their masking counterparts. Returns whether the
+/// item opted out.
+pub(super) fn swap_item_derives(attrs: &mut Vec<Attribute>, serde_enabled: bool) -> bool {
+    let opted_out = take_opt_out(attrs);
+    if !opted_out {
         rewrite_derives(attrs, serde_enabled);
     }
+    opted_out
 }
 
 /// Rewrite every `#[derive(...)]` in `attrs` in place, swapping each

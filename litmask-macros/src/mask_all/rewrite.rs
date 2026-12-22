@@ -196,26 +196,53 @@ pub(super) fn maybe_rewrite_string_literal(expr: &Expr) -> Option<Expr> {
 /// points at the literal, not at the macro path.
 pub(super) fn string_literal_spans(tokens: &TokenStream2) -> Vec<proc_macro2::Span> {
     let mut out = Vec::new();
-    collect_string_literal_spans(tokens, &mut out);
+    collect_string_literal_spans(tokens, false, &mut out);
+    out
+}
+
+/// [`string_literal_spans`] for a macro in item position, whose doc and
+/// compile-time attributes never reach runtime output.
+pub(super) fn item_macro_literal_spans(tokens: &TokenStream2) -> Vec<proc_macro2::Span> {
+    let mut out = Vec::new();
+    collect_string_literal_spans(tokens, true, &mut out);
     out
 }
 
 /// Every string-shaped literal token, `mask!` arguments included: a
 /// macro the walker does not evaluate may echo its tokens as text.
-fn collect_string_literal_spans(tokens: &TokenStream2, out: &mut Vec<proc_macro2::Span>) {
+/// With `skip_inert_attrs`, literals in a doc or compile-time attribute
+/// (`#[cfg(...)]`) are left out. That fits a macro that emits items;
+/// an echoing macro such as `stringify!` prints attributes too.
+fn collect_string_literal_spans(
+    tokens: &TokenStream2,
+    skip_inert_attrs: bool,
+    out: &mut Vec<proc_macro2::Span>,
+) {
+    use proc_macro2::{Delimiter, TokenTree};
+    let mut after_pound = false;
     for tt in tokens.clone() {
+        let attribute_group = after_pound;
+        after_pound = matches!(&tt, TokenTree::Punct(p) if p.as_char() == '#')
+            || (after_pound && matches!(&tt, TokenTree::Punct(p) if p.as_char() == '!'));
         match tt {
-            proc_macro2::TokenTree::Literal(lit) => {
+            TokenTree::Literal(lit) => {
                 let span = lit.span();
-                let ts = TokenStream2::from(proc_macro2::TokenTree::Literal(lit));
+                let ts = TokenStream2::from(TokenTree::Literal(lit));
                 if let Ok(parsed) = syn::parse2::<Lit>(ts)
                     && matches!(parsed, Lit::Str(_) | Lit::ByteStr(_) | Lit::CStr(_))
                 {
                     out.push(span);
                 }
             }
-            proc_macro2::TokenTree::Group(g) => {
-                collect_string_literal_spans(&g.stream(), out);
+            TokenTree::Group(g) => {
+                let inert = skip_inert_attrs
+                    && attribute_group
+                    && g.delimiter() == Delimiter::Bracket
+                    && syn::parse2::<syn::Meta>(g.stream())
+                        .is_ok_and(|meta| super::attrs::is_inert_in_macro_tokens(meta.path()));
+                if !inert {
+                    collect_string_literal_spans(&g.stream(), skip_inert_attrs, out);
+                }
             }
             _ => {}
         }

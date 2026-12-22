@@ -34,11 +34,13 @@ use syn::{Expr, Item, ItemConst, ItemStatic, Lit, Pat, Stmt, parse_macro_input};
 
 use crate::common::{FailTag, compile_error};
 
+mod attrs;
 mod classify;
 mod derives;
 mod rewrite;
 mod skip;
 
+use attrs::AttrContext;
 use classify::{MacroFamily, classify_macro};
 use rewrite::{
     RewriteShape, TemplateParse, build_rewrite, classify_template, maybe_rewrite_string_literal,
@@ -164,6 +166,8 @@ struct MaskAllWalker {
     /// the literal's `&str` / `&[u8]` / `&CStr` shape for comparisons
     /// and patterns such as `starts_with`.
     operand_depth: usize,
+    /// What the enclosing type's derives imply for attribute literals.
+    attr_ctx: AttrContext,
     /// `#[mask_all(strict)]` (§2.3.3.1): every skip becomes a hard
     /// `compile_error!` instead of a ghost-deprecation warning.
     strict: bool,
@@ -220,6 +224,22 @@ impl MaskAllWalker {
         self.operand_depth += 1;
         self.visit_expr_mut(expr);
         self.operand_depth -= 1;
+    }
+
+    /// [`Self::record_macro_literals`] for a macro in item position.
+    fn record_item_macro_literals(&mut self, mac: &syn::Macro) {
+        if matches!(
+            classify_macro(mac),
+            MacroFamily::SkipExplicit | MacroFamily::SkipDiagnostic
+        ) {
+            return;
+        }
+        for lit_span in rewrite::item_macro_literal_spans(&mac.tokens) {
+            self.skipped.push(SkipRecord::from_span(
+                SkipReason::UnrecognizedMacro,
+                lit_span,
+            ));
+        }
     }
 
     /// Single dispatch for macro-family rewrites. Returns the
@@ -352,12 +372,26 @@ impl VisitMut for MaskAllWalker {
         // exist under that feature. Recursion (literal masking) still
         // descends into the item afterward, opt-out or not.
         let serde_enabled = cfg!(feature = "unstable-serde");
-        match item {
-            Item::Struct(s) => derives::swap_item_derives(&mut s.attrs, serde_enabled),
-            Item::Enum(e) => derives::swap_item_derives(&mut e.attrs, serde_enabled),
-            _ => {}
-        }
+        let type_attrs = match item {
+            Item::Struct(s) => Some(&mut s.attrs),
+            Item::Enum(e) => Some(&mut e.attrs),
+            _ => None,
+        };
+        // The attribute context covers the type's own attributes and
+        // those on its fields and variants; any other item resets it.
+        let ctx = type_attrs.map_or(AttrContext::default(), |attrs| {
+            let opted_out = derives::swap_item_derives(attrs, serde_enabled);
+            if !opted_out {
+                for span in attrs::plain_serde_derive_spans(attrs) {
+                    self.skipped
+                        .push(SkipRecord::from_span(SkipReason::PlainDerive, span));
+                }
+            }
+            AttrContext::for_type(attrs, opted_out)
+        });
+        let outer = std::mem::replace(&mut self.attr_ctx, ctx);
         visit_mut::visit_item_mut(self, item);
+        self.attr_ctx = outer;
     }
 
     fn visit_expr_mut(&mut self, expr: &mut Expr) {
@@ -391,7 +425,14 @@ impl VisitMut for MaskAllWalker {
 
     // An attribute value is not a runtime expression: `#[doc = "..."]`
     // must stay a literal, and a `mask!` call there fails to compile.
-    fn visit_attribute_mut(&mut self, _attr: &mut syn::Attribute) {}
+    // A literal that a derive or attribute macro may turn into runtime
+    // data is a skip instead.
+    fn visit_attribute_mut(&mut self, attr: &mut syn::Attribute) {
+        for span in attrs::runtime_literal_spans(attr, self.attr_ctx) {
+            self.skipped
+                .push(SkipRecord::from_span(SkipReason::AttributeLiteral, span));
+        }
+    }
 
     // A block or closure inside an operand ends the operand's statement
     // scope: a temporary made there would not outlive its use.
@@ -508,22 +549,22 @@ impl VisitMut for MaskAllWalker {
     // bodies, `thread_local!`, and the like. Their literals are skips.
 
     fn visit_item_macro_mut(&mut self, mac: &mut syn::ItemMacro) {
-        self.record_macro_literals(&mac.mac, SkipReason::UnrecognizedMacro);
+        self.record_item_macro_literals(&mac.mac);
         visit_mut::visit_item_macro_mut(self, mac);
     }
 
     fn visit_impl_item_macro_mut(&mut self, mac: &mut syn::ImplItemMacro) {
-        self.record_macro_literals(&mac.mac, SkipReason::UnrecognizedMacro);
+        self.record_item_macro_literals(&mac.mac);
         visit_mut::visit_impl_item_macro_mut(self, mac);
     }
 
     fn visit_trait_item_macro_mut(&mut self, mac: &mut syn::TraitItemMacro) {
-        self.record_macro_literals(&mac.mac, SkipReason::UnrecognizedMacro);
+        self.record_item_macro_literals(&mac.mac);
         visit_mut::visit_trait_item_macro_mut(self, mac);
     }
 
     fn visit_foreign_item_macro_mut(&mut self, mac: &mut syn::ForeignItemMacro) {
-        self.record_macro_literals(&mac.mac, SkipReason::UnrecognizedMacro);
+        self.record_item_macro_literals(&mac.mac);
         visit_mut::visit_foreign_item_macro_mut(self, mac);
     }
 
@@ -807,6 +848,25 @@ mod tests {
                 vec![UnrecognizedMacro],
             ),
             (quote! { compile_error!("s"); }, vec![]),
+            // Doc and compile-time attributes inside macro tokens never
+            // reach runtime output; other attributes may.
+            (
+                quote! {
+                    thread_local! {
+                        #[doc = "Per-thread."]
+                        static C: u8 = 0;
+                    }
+                },
+                vec![],
+            ),
+            (
+                quote! { macro_rules! m { () => { #[cfg(feature = "x")] fn g() {} } } },
+                vec![],
+            ),
+            (
+                quote! { macro_rules! m { () => { #[error("e")] struct E; } } },
+                vec![UnrecognizedMacro],
+            ),
         ];
         for (body, want) in cases {
             assert_eq!(skip_reasons(&body), want, "{body}");
@@ -824,6 +884,57 @@ mod tests {
             }),
             []
         );
+    }
+
+    #[test]
+    fn runtime_attribute_literals_record_a_skip() {
+        use skip::SkipReason::{AttributeLiteral, PlainDerive};
+        let cases = [
+            (
+                quote! {
+                    #[derive(Debug, thiserror::Error)]
+                    pub enum E {
+                        /// Shown by derives that read docs.
+                        #[error("boom")]
+                        A,
+                    }
+                },
+                vec![AttributeLiteral, AttributeLiteral],
+            ),
+            (
+                quote! { #[tracing::instrument(name = "x")] pub fn f() {} },
+                vec![AttributeLiteral],
+            ),
+            (
+                quote! {
+                    #[unmasked_derive]
+                    #[derive(clap::Parser)]
+                    pub struct S {
+                        /// Help.
+                        #[arg(help = "h")]
+                        a: u8,
+                    }
+                },
+                vec![],
+            ),
+            (
+                quote! { #[doc = "Docs."] #[must_use = "m"] pub fn f() -> u8 { 0 } },
+                vec![],
+            ),
+        ];
+        for (body, want) in cases {
+            assert_eq!(skip_reasons(&body), want, "{body}");
+        }
+        let serde = quote! {
+            #[derive(serde::Serialize)]
+            pub struct S { #[serde(rename = "r")] a: u8 }
+        };
+        let want = if cfg!(feature = "unstable-serde") {
+            vec![]
+        } else {
+            vec![PlainDerive, AttributeLiteral]
+        };
+        assert_eq!(skip_reasons(&serde), want);
     }
 
     #[test]
@@ -861,6 +972,10 @@ mod tests {
                 &quote! { fn f() { dbg!(mask!("s")); let _ = stringify!(unmasked!("t")); } }
             ),
             [EchoMacro, EchoMacro]
+        );
+        assert_eq!(
+            skip_reasons(&quote! { fn f() { let _ = stringify!(#[doc = "d"] fn g() {}); } }),
+            [EchoMacro]
         );
         let out = process(
             &quote! { fn f(v: &str) { assert!(v != mask!("s")); } },

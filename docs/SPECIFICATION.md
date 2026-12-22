@@ -1896,7 +1896,7 @@ let _ = _LITMASK_SKIP_<n>;
 into the rewritten output, where `<n>` is a per-module monotonic counter
 ensuring uniqueness and `<reason>` is a short ASCII tag (e.g.,
 `pattern_position`, `const_initializer`, `unrecognized_macro`,
-`echo_macro`). The `let _`
+`echo_macro`, `attribute_literal`, `plain_derive`). The `let _`
 reference triggers rustc's `deprecated` lint, which surfaces as a normal
 `warning: use of deprecated constant _LITMASK_SKIP_<n>: litmask: skipped
 literal at ...` in cargo output. Under `#[mask_all(strict)]`, the proc-macro
@@ -1988,13 +1988,26 @@ SHALL every macro outside expression or statement position (`macro_rules!`
 bodies, `thread_local!`, macros in impl, trait, foreign-item, or type
 position). A macro in a `const` or `static` initializer or a pattern SHALL
 warn with that context's tag. Such a macro may echo its tokens as text, so a
-literal inside a `mask!` or `unmasked!` argument there warns too.
+literal inside a `mask!` or `unmasked!` argument there warns too. Doc and
+compile-time attributes inside a macro in item position do not warn.
+
+§2.3.2.8 — Attribute values SHALL NOT be rewritten. A string literal in an
+attribute that a derive or attribute macro may turn into runtime data SHALL be
+a skipped literal tagged `attribute_literal`. Exempt: attributes rustc or a
+tool consumes at compile time; `doc` unless the type it documents (or whose
+field or variant it documents) has a derive outside the standard library,
+serde, and litmask; `serde` where the type's serde derives are litmask's
+masking ones; and every attribute on a type marked `#[unmasked_derive]`, its
+fields, and its variants. Derives inside `cfg_attr` SHALL be swapped like
+top-level ones. A plain `Serialize` or `Deserialize` derive left after
+swapping SHALL be a skip tagged `plain_derive`.
 
 #### §2.3.3 Strict mode
 
 §2.3.3.1 — `#[mask_all(strict)]` SHALL upgrade all warnings emitted by
 §2.3.1.4, §2.3.2.2 (non-literal template), §2.3.2.3 (non-literal template),
-§2.3.2.4 (non-literal template), and §2.3.2.7 to compile errors.
+§2.3.2.4 (non-literal template), §2.3.2.6 (`echo_macro`), §2.3.2.7, and
+§2.3.2.8 to compile errors.
 
 §2.3.3.2 — Under `#[mask_all(strict)]`, every string literal in the
 attributed module MUST be either masked by the substitution table or

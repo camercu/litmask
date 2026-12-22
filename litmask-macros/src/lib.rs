@@ -535,6 +535,21 @@ pub fn weak_mask(input: TokenStream) -> TokenStream {
 /// - The literal is inside a macro the walker never rewrites: a macro
 ///   outside expression or statement position (a `macro_rules!` body,
 ///   `thread_local!`), or a macro in a `const`, `static`, or pattern.
+///   Doc and compile-time attributes inside an item-position macro
+///   are not counted.
+/// - The literal is in an attribute a derive or attribute macro may
+///   turn into runtime data, such as thiserror's `#[error("...")]` or
+///   clap's `#[arg(help = "...")]` (`attribute_literal`). Attributes
+///   rustc consumes at compile time (`cfg`, `allow`, `must_use`,
+///   `deprecated`, `repr`, ...) are exempt. A doc comment counts only on
+///   a type with a derive outside the standard library, serde, and
+///   litmask (clap's `Parser` reads doc comments as help text), and a
+///   `#[serde(...)]` attribute only where the type's serde derives are
+///   not litmask's masking ones. `#[unmasked_derive]` on a type exempts
+///   it and its fields and variants.
+/// - A plain `Serialize` / `Deserialize` derive remains because
+///   litmask was built without `unstable-serde` (`plain_derive`): its
+///   impl embeds the type's names.
 /// - The template argument of `format!` / `println!` / `panic!`
 ///   etc. is not itself a string literal — runtime template
 ///   assembly leaves the formatted output unreachable to
@@ -544,7 +559,8 @@ pub fn weak_mask(input: TokenStream) -> TokenStream {
 /// `cargo build` output without changing build success. Each
 /// warning's note includes a tag identifying the skip kind
 /// (`pattern_position`, `const_initializer`, `static_initializer`,
-/// `unrecognized_macro`, `non_literal_template`, `echo_macro`) so the
+/// `unrecognized_macro`, `non_literal_template`, `echo_macro`,
+/// `attribute_literal`, `plain_derive`) so the
 /// user can grep for them.
 ///
 /// # Panics

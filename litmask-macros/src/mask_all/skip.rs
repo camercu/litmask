@@ -35,6 +35,13 @@ pub(super) enum SkipReason {
     /// String-shaped literal inside `dbg!` / `stringify!`, which emit
     /// their argument's source text as plaintext.
     EchoMacro,
+    /// String literal in an attribute that a derive or attribute macro
+    /// may turn into runtime data (see `attrs.rs`).
+    AttributeLiteral,
+    /// A plain `Serialize` / `Deserialize` derive left after
+    /// derive-swapping (litmask built without `unstable-serde`): its
+    /// impl embeds the type's names as plaintext.
+    PlainDerive,
 }
 
 impl SkipReason {
@@ -46,6 +53,8 @@ impl SkipReason {
             Self::UnrecognizedMacro => "unrecognized_macro",
             Self::NonLiteralTemplate => "non_literal_template",
             Self::EchoMacro => "echo_macro",
+            Self::AttributeLiteral => "attribute_literal",
+            Self::PlainDerive => "plain_derive",
         }
     }
 }
