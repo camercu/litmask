@@ -579,8 +579,9 @@ pub fn weak_mask(input: TokenStream) -> TokenStream {
 ///   `async_trait::async_trait`, and `tracing::instrument` are treated
 ///   as not reading doc comments. They are matched by the path as
 ///   written, so a local module or renamed dependency with that path is
-///   trusted the same way. A `#[serde(...)]` attribute counts only where
-///   the type's serde derives are not litmask's masking ones.
+///   trusted the same way. A `#[serde(...)]` attribute counts unless the
+///   type's serde derives are litmask's masking ones and, as for doc
+///   comments, no other derive or attribute macro is on or around it.
 ///   [`macro@unmasked_attrs`] on an item exempts it and everything
 ///   inside it; `#[unmasked_derive]` on a type exempts it too.
 /// - A plain `Serialize` / `Deserialize` derive remains because

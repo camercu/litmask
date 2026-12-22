@@ -100,7 +100,8 @@ impl AttrContext {
     }
 }
 
-/// Attribute macros known not to turn doc comments into runtime data,
+/// Attribute macros known not to turn doc comments or serde attributes
+/// into runtime data,
 /// matched by their full written path: a bare name may be an alias of
 /// any macro. Literals in their arguments are still checked:
 /// `tracing::instrument(name = "..")` embeds its name.

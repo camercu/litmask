@@ -1879,8 +1879,10 @@ without modification:
   bodies, `const { }` blocks, array lengths, const generic arguments and
   parameter defaults, and enum discriminants
 - Attribute strings (`#[doc = "..."]`, `#[cfg(...)]`, etc.; see §2.3.2.8)
-- Inside `mask!`, litmask's other masking macros, `unmasked!`, or `weak_mask!`
-  invocations (`mask_format!` arguments are walked like `format!`'s)
+- Inside `mask!`, `mask_stack!`, the `mask_concat!` / `mask_env!` /
+  `mask_option_env!` / `mask_file!` / `mask_include_*!` family, `unmasked!`, or
+  `weak_mask!` invocations (`mask_format!` and the print, write, and panic
+  wrappers have their arguments walked, §2.3.2.3 and §2.3.2.4)
 
 §2.3.1.4 — `#[mask_all]` SHALL emit a compile-time warning for each literal
 it skips, identifying the file, line, and reason for the skip.
@@ -1924,24 +1926,27 @@ expand after attribute proc-macros).
 §2.3.2.2 — `format!(template, args...)` SHALL be rewritten as follows:
 
 - If `template` is a string literal: rewrite to `mask_format!(template, args...)`.
-- If `template` is not a string literal: leave `format!` unchanged;
-  recursively mask any string-literal arguments in `args...`. Emit a
-  compile-time warning identifying the unmasked template.
+- If `template` is not a string literal: leave `format!` unchanged and emit
+  a `non_literal_template` skip at the macro. Its arguments are not walked.
 
 §2.3.2.3 — Output macros (`println!`, `eprintln!`, `print!`, `eprint!`,
-`write!`, `writeln!`) SHALL be rewritten as follows:
+`write!`, `writeln!`, and litmask's `mask_println!`, `mask_eprintln!`,
+`mask_print!`, `mask_eprint!`, `mask_write!`, `mask_writeln!`) SHALL be
+rewritten as follows:
 
 - If their template is a string literal: rewrite to
   `{ let __s = mask_format!(template, args...); <original_macro>("{}", __s) }`,
   preserving the original return type and side effects.
-- If their template is not a string literal: leave the macro unchanged;
-  recursively mask any string-literal arguments. Emit a compile-time warning.
+- If their template is not a string literal: leave the macro unchanged and
+  emit a `non_literal_template` skip at the macro.
+- With no template (`writeln!(w)`), the writer is walked like any expression.
 
 §2.3.2.4 — Panic macros (`panic!`, `todo!`, `unimplemented!`,
-`unreachable!`, and `assert!`/`assert_eq!`/`assert_ne!` with custom message
-form) SHALL be rewritten analogously to §2.3.2.3, wrapping the masked format
-result in a literal `"{}"` template when the original template is a literal;
-otherwise left unchanged with literal arguments masked recursively.
+`unreachable!`, litmask's `mask_panic!`, `mask_todo!`, `mask_unimplemented!`,
+`mask_unreachable!`, and `assert!`/`assert_eq!`/`assert_ne!` with custom
+message form) SHALL be rewritten analogously to §2.3.2.3, wrapping the masked
+format result in a literal `"{}"` template when the original template is a
+literal; otherwise left unchanged with a `non_literal_template` skip.
 
 §2.3.2.5 — The following
 stdlib macros SHALL be rewritten to their dedicated `mask_*!`
