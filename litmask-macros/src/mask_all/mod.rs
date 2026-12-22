@@ -74,7 +74,11 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
         .to_compile_error()
         .into();
     };
-    process_module(&mut module, strict, false);
+    process_module(
+        &mut module,
+        Run { strict, emit: true },
+        AttrContext::default(),
+    );
     quote! { #module }.into()
 }
 
@@ -102,34 +106,49 @@ fn parse_attr_strict(attr: TokenStream2) -> syn::Result<bool> {
     parser.parse2(attr)
 }
 
+/// Settings shared by every module of one `#[mask_all]` expansion.
+#[derive(Clone, Copy, Default)]
+struct Run {
+    /// `#[mask_all(strict)]` (§2.3.3.1): every skip becomes a hard
+    /// `compile_error!` instead of a ghost-deprecation warning.
+    strict: bool,
+    /// Append each module's diagnostic items to it. Unit tests turn
+    /// this off: rendering a skip resolves its span through
+    /// `proc_macro::Span`, which panics outside a proc-macro call.
+    emit: bool,
+}
+
 /// Walk and rewrite one module's items with a fresh `MaskAllWalker`,
-/// then emit that module's diagnostic items (deprecation anchors or
-/// `compile_error!` calls under strict) into its own item list.
-/// Recurses explicitly into nested `mod` items so each module gets
-/// its own walker and its own skip anchor namespace — pooling all
-/// skips at the outer mod would shift diagnostic paths up one level
-/// for every nested literal. The strict flag propagates unchanged
-/// into nested modules: an outer `#[mask_all(strict)]` applies to
-/// every literal in every descendant module of the attributed mod.
+/// then, with [`Run::emit`], append that module's diagnostic items
+/// (deprecation anchors or `compile_error!` calls under strict) to its
+/// own item list. Each nested module gets its own walker and its own
+/// skip anchor namespace; pooling all skips at the outer module would
+/// shift diagnostic paths up one level for every nested literal. The
+/// strict flag applies to every descendant module.
 ///
-/// `mod foo;` file-module forms have `content == None`; the items
-/// live in a separate file the proc-macro never sees, so the module
-/// passes through untouched.
-/// `exempt`: the module or one around it carries `#[unmasked_attrs]`.
-fn process_module(m: &mut syn::ItemMod, strict: bool, exempt: bool) {
-    let Some((_, items)) = m.content.as_mut() else {
-        return;
+/// Returns every skip in `m` and its descendant modules, in walk
+/// order. `inherited`: the attribute context of the item `m` is, or
+/// the default for the module `#[mask_all]` is applied to.
+///
+/// A module without content cannot reach this point, since rustc
+/// rejects `mod foo;` in proc-macro input.
+fn process_module(m: &mut syn::ItemMod, run: Run, inherited: AttrContext) -> Vec<SkipRecord> {
+    let ctx = AttrContext {
+        exempt: inherited.exempt,
+        ..AttrContext::default()
     };
-    let mut walker = MaskAllWalker::for_module(strict, exempt);
+    let Some((_, items)) = m.content.as_mut() else {
+        return Vec::new();
+    };
+    let mut walker = MaskAllWalker::for_module(run, ctx);
     for item in items.iter_mut() {
-        if let Item::Mod(child) = item {
-            let child_exempt = attrs::take_marker(&mut child.attrs, attrs::ATTRS_OPT_OUT);
-            process_module(child, strict, exempt || child_exempt);
-        } else {
-            walker.visit_item_mut(item);
-        }
+        walker.visit_item_mut(item);
     }
-    items.extend(skip::diagnostic_items(&walker.skipped, walker.strict));
+    if run.emit {
+        items.extend(skip::diagnostic_items(&walker.skipped, run.strict));
+    }
+    walker.skipped.append(&mut walker.nested_skips);
+    walker.skipped
 }
 
 /// The attributes of an item that can carry them.
@@ -203,26 +222,22 @@ struct MaskAllWalker {
     operand_depth: usize,
     /// What the enclosing type's derives imply for attribute literals.
     attr_ctx: AttrContext,
-    /// `#[mask_all(strict)]` (§2.3.3.1): every skip becomes a hard
-    /// `compile_error!` instead of a ghost-deprecation warning.
-    strict: bool,
+    run: Run,
     /// Skip reasons collected for each literal the walker passed
     /// over without rewriting. Translated to ghost-deprecation
     /// items (or `compile_error!` items under `strict`) in
     /// [`skip::diagnostic_items`] after the walk completes.
     skipped: Vec<SkipRecord>,
+    /// Skips in nested modules, emitted there (see [`process_module`]).
+    nested_skips: Vec<SkipRecord>,
 }
 
 impl MaskAllWalker {
-    /// A walker for one module's items. `exempt`: the module or one
-    /// around it carries `#[unmasked_attrs]`.
-    fn for_module(strict: bool, exempt: bool) -> Self {
+    /// A walker for one module's items under the module's context.
+    fn for_module(run: Run, attr_ctx: AttrContext) -> Self {
         Self {
-            strict,
-            attr_ctx: AttrContext {
-                exempt,
-                ..AttrContext::default()
-            },
+            attr_ctx,
+            run,
             ..Self::default()
         }
     }
@@ -571,7 +586,8 @@ impl VisitMut for MaskAllWalker {
         // would re-pool everything into `self.skipped`. Strict mode
         // propagates: an outer `#[mask_all(strict)]` constrains every
         // descendant module the same way.
-        process_module(m, self.strict, self.attr_ctx.exempt);
+        let mut skips = process_module(m, self.run, self.attr_ctx);
+        self.nested_skips.append(&mut skips);
     }
 
     fn visit_item_const_mut(&mut self, item: &mut ItemConst) {
@@ -710,21 +726,19 @@ mod tests {
 
     /// Drive the walker over a module body and return the rewritten items
     /// as a string. A masked string literal renders as
-    /// `:: litmask :: mask ! ("...")`; a skipped one stays bare. This
-    /// deliberately skips `process_module`'s diagnostic-item append step:
-    /// rendering a `SkipRecord` resolves spans through `proc_macro::Span`,
-    /// which panics outside a real proc-macro invocation. The rewrite
-    /// (mask-vs-skip) is what the walker's depth counters govern.
+    /// `:: litmask :: mask ! ("...")`; a skipped one stays bare.
+    /// Diagnostic items are not emitted (see [`Run::emit`]).
     fn process(body: &proc_macro2::TokenStream, strict: bool) -> String {
-        let module: syn::ItemMod = syn::parse2(quote!(mod m { #body })).expect("parse module");
-        let (_, mut items) = module.content.expect("inline module has content");
-        let mut walker = MaskAllWalker {
-            strict,
-            ..MaskAllWalker::default()
-        };
-        for item in &mut items {
-            walker.visit_item_mut(item);
-        }
+        let mut module: syn::ItemMod = syn::parse2(quote!(mod m { #body })).expect("parse module");
+        process_module(
+            &mut module,
+            Run {
+                strict,
+                emit: false,
+            },
+            AttrContext::default(),
+        );
+        let (_, items) = module.content.expect("inline module has content");
         quote!(#(#items)*).to_string()
     }
 
@@ -734,13 +748,11 @@ mod tests {
     /// never touches `proc_macro::Span` and stays panic-free in a unit
     /// test — the seam that makes the skip-context classification testable.
     fn skip_reasons(body: &proc_macro2::TokenStream) -> Vec<skip::SkipReason> {
-        let module: syn::ItemMod = syn::parse2(quote!(mod m { #body })).expect("parse module");
-        let (_, mut items) = module.content.expect("inline module has content");
-        let mut walker = MaskAllWalker::default();
-        for item in &mut items {
-            walker.visit_item_mut(item);
-        }
-        walker.skipped.iter().map(|r| r.reason()).collect()
+        let mut module: syn::ItemMod = syn::parse2(quote!(mod m { #body })).expect("parse module");
+        process_module(&mut module, Run::default(), AttrContext::default())
+            .into_iter()
+            .map(SkipRecord::reason)
+            .collect()
     }
 
     #[test]
@@ -1136,6 +1148,7 @@ mod tests {
 
     #[test]
     fn unmasked_attrs_exempts_an_item_and_its_contents() {
+        use skip::SkipReason::AttributeLiteral;
         for body in [
             quote! {
                 #[unmasked_attrs]
@@ -1158,12 +1171,17 @@ mod tests {
             let out = process(&body, true);
             assert!(!out.contains("unmasked_attrs"), "marker kept: {out}");
         }
-        // A module's exemption covers its items.
-        for (exempt, want) in [(true, 0), (false, 1)] {
-            let mut walker = MaskAllWalker::for_module(true, exempt);
-            let mut item: Item = syn::parse_quote! { #[x("s")] pub fn f() {} };
-            walker.visit_item_mut(&mut item);
-            assert_eq!(walker.skipped.len(), want, "exempt: {exempt}");
+        // A module's exemption covers its items, in a function too.
+        for (marker, want) in [
+            (quote!(#[unmasked_attrs]), vec![]),
+            (quote!(), vec![AttributeLiteral]),
+        ] {
+            for body in [
+                quote! { #marker mod inner { #[x("s")] pub fn f() {} } },
+                quote! { pub fn g() { #marker mod inner { #[x("s")] pub fn f() {} } } },
+            ] {
+                assert_eq!(skip_reasons(&body), want, "{body}");
+            }
         }
         // Derive swapping is unaffected.
         let out = process(
