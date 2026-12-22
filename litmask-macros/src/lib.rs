@@ -519,9 +519,9 @@ pub fn weak_mask(input: TokenStream) -> TokenStream {
 ///
 /// - The literal appears in a pattern position (`match`, `if let`,
 ///   `while let`) — patterns cannot accept macro invocations.
-/// - The literal initializes a `const` or `static` — `mask!()`
-///   returns a runtime value and cannot be evaluated at compile
-///   time.
+/// - The literal initializes a `const` or `static`, or sits in a
+///   `const fn` body or a `const { }` block — `mask!()` returns a
+///   runtime value and cannot be evaluated at compile time.
 /// - The literal is an argument to `mask!`, another litmask `mask_*`
 ///   macro, `unmasked!`, or `weak_mask!` — the user has already chosen
 ///   explicitly. These are recognized by name.

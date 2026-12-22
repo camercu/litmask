@@ -495,6 +495,36 @@ impl VisitMut for MaskAllWalker {
         self.const_depth -= 1;
     }
 
+    // A `const fn` body and a `const { }` block are const contexts:
+    // `mask!()` cannot run there, so their literals are skips.
+
+    fn visit_item_fn_mut(&mut self, item: &mut syn::ItemFn) {
+        let is_const = item.sig.constness.is_some();
+        self.const_depth += usize::from(is_const);
+        visit_mut::visit_item_fn_mut(self, item);
+        self.const_depth -= usize::from(is_const);
+    }
+
+    fn visit_impl_item_fn_mut(&mut self, item: &mut syn::ImplItemFn) {
+        let is_const = item.sig.constness.is_some();
+        self.const_depth += usize::from(is_const);
+        visit_mut::visit_impl_item_fn_mut(self, item);
+        self.const_depth -= usize::from(is_const);
+    }
+
+    fn visit_trait_item_fn_mut(&mut self, item: &mut syn::TraitItemFn) {
+        let is_const = item.sig.constness.is_some();
+        self.const_depth += usize::from(is_const);
+        visit_mut::visit_trait_item_fn_mut(self, item);
+        self.const_depth -= usize::from(is_const);
+    }
+
+    fn visit_expr_const_mut(&mut self, block: &mut syn::ExprConst) {
+        self.const_depth += 1;
+        visit_mut::visit_expr_const_mut(self, block);
+        self.const_depth -= 1;
+    }
+
     fn visit_item_static_mut(&mut self, item: &mut ItemStatic) {
         self.static_depth += 1;
         visit_mut::visit_item_static_mut(self, item);
@@ -810,6 +840,20 @@ mod tests {
         );
         let plain = process(&quote! { fn f(v: bool) { assert!(v); } }, false);
         assert!(!plain.contains("assertion failed"), "{plain}");
+    }
+
+    #[test]
+    fn const_fn_bodies_and_const_blocks_are_const_contexts() {
+        use skip::SkipReason::ConstInitializer;
+        assert_eq!(
+            skip_reasons(&quote! {
+                pub const fn f(x: u8) -> u8 { if x == 0 { panic!("p") } x }
+                pub struct T;
+                impl T { pub const fn g() -> &'static str { "g" } }
+                pub fn h() { const { assert!(true, "a") }; let _ = "runtime"; }
+            }),
+            [ConstInitializer, ConstInitializer, ConstInitializer]
+        );
     }
 
     #[test]
