@@ -1997,11 +1997,12 @@ attribute that may read them.
 §2.3.2.8 — Attribute values SHALL NOT be rewritten. A string literal in an
 attribute that a derive or attribute macro may turn into runtime data SHALL be
 a skipped literal tagged `attribute_literal`. Exempt: attributes rustc or a
-tool consumes at compile time; `doc` unless the type it documents (or whose
-field or variant it documents) has a derive outside the standard library,
-serde, and litmask; `serde` where the type's serde derives are litmask's
-masking ones; and every attribute on a type marked `#[unmasked_derive]`, its
-fields, and its variants. Derives inside `cfg_attr` SHALL be swapped like
+tool consumes at compile time; `doc` unless the item it documents, or the type
+or impl or trait around it, has a derive outside the standard library, serde,
+and litmask, or an attribute neither rustc nor a tool consumes at compile time;
+`serde` where the type's serde derives are litmask's masking ones; every
+attribute on a type marked `#[unmasked_derive]`, its fields, and its variants;
+and every attribute on or inside an item marked `#[unmasked_attrs]`. Derives inside `cfg_attr` SHALL be swapped like
 top-level ones. A plain `Serialize` or `Deserialize` derive left after
 swapping SHALL be a skip tagged `plain_derive`.
 

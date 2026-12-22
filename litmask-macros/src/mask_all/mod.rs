@@ -74,7 +74,7 @@ pub(crate) fn expand(attr: TokenStream, item: TokenStream) -> TokenStream {
         .to_compile_error()
         .into();
     };
-    process_module(&mut module, strict);
+    process_module(&mut module, strict, false);
     quote! { #module }.into()
 }
 
@@ -115,22 +115,57 @@ fn parse_attr_strict(attr: TokenStream2) -> syn::Result<bool> {
 /// `mod foo;` file-module forms have `content == None`; the items
 /// live in a separate file the proc-macro never sees, so the module
 /// passes through untouched.
-fn process_module(m: &mut syn::ItemMod, strict: bool) {
+/// `exempt`: the module or one around it carries `#[unmasked_attrs]`.
+fn process_module(m: &mut syn::ItemMod, strict: bool, exempt: bool) {
     let Some((_, items)) = m.content.as_mut() else {
         return;
     };
-    let mut walker = MaskAllWalker {
-        strict,
-        ..MaskAllWalker::default()
-    };
+    let mut walker = MaskAllWalker::for_module(strict, exempt);
     for item in items.iter_mut() {
         if let Item::Mod(child) = item {
-            process_module(child, strict);
+            let child_exempt = attrs::take_marker(&mut child.attrs, attrs::ATTRS_OPT_OUT);
+            process_module(child, strict, exempt || child_exempt);
         } else {
             walker.visit_item_mut(item);
         }
     }
     items.extend(skip::diagnostic_items(&walker.skipped, walker.strict));
+}
+
+/// The attributes of an item that can carry them.
+fn item_attrs_mut(item: &mut Item) -> Option<&mut Vec<syn::Attribute>> {
+    match item {
+        Item::Const(i) => Some(&mut i.attrs),
+        Item::Enum(i) => Some(&mut i.attrs),
+        Item::ExternCrate(i) => Some(&mut i.attrs),
+        Item::Fn(i) => Some(&mut i.attrs),
+        Item::ForeignMod(i) => Some(&mut i.attrs),
+        Item::Impl(i) => Some(&mut i.attrs),
+        Item::Macro(i) => Some(&mut i.attrs),
+        Item::Mod(i) => Some(&mut i.attrs),
+        Item::Static(i) => Some(&mut i.attrs),
+        Item::Struct(i) => Some(&mut i.attrs),
+        Item::Trait(i) => Some(&mut i.attrs),
+        Item::TraitAlias(i) => Some(&mut i.attrs),
+        Item::Type(i) => Some(&mut i.attrs),
+        Item::Union(i) => Some(&mut i.attrs),
+        Item::Use(i) => Some(&mut i.attrs),
+        _ => None,
+    }
+}
+
+/// Context for an impl or trait member: its container's, with the
+/// member's own marker and attributes folded in.
+fn member_context(outer: AttrContext, attrs: Option<&mut Vec<syn::Attribute>>) -> AttrContext {
+    let mut ctx = AttrContext {
+        serde_masked: false,
+        ..outer
+    };
+    if let Some(attrs) = attrs {
+        ctx.exempt |= attrs::take_marker(attrs, attrs::ATTRS_OPT_OUT);
+        ctx = ctx.with_item_attrs(attrs);
+    }
+    ctx
 }
 
 /// AST walker that rewrites eligible literal expressions to
@@ -179,6 +214,19 @@ struct MaskAllWalker {
 }
 
 impl MaskAllWalker {
+    /// A walker for one module's items. `exempt`: the module or one
+    /// around it carries `#[unmasked_attrs]`.
+    fn for_module(strict: bool, exempt: bool) -> Self {
+        Self {
+            strict,
+            attr_ctx: AttrContext {
+                exempt,
+                ..AttrContext::default()
+            },
+            ..Self::default()
+        }
+    }
+
     /// True when the walker is in a position where emitting a
     /// `SkipReason` warning is meaningful: outside skip-list macros
     /// and outside any pattern / const / static context that would
@@ -379,14 +427,16 @@ impl VisitMut for MaskAllWalker {
         // exist under that feature. Recursion (literal masking) still
         // descends into the item afterward, opt-out or not.
         let serde_enabled = cfg!(feature = "unstable-serde");
+        let marked = item_attrs_mut(item)
+            .is_some_and(|attrs| attrs::take_marker(attrs, attrs::ATTRS_OPT_OUT));
         let type_attrs = match item {
             Item::Struct(s) => Some(&mut s.attrs),
             Item::Enum(e) => Some(&mut e.attrs),
             _ => None,
         };
-        // The attribute context covers the type's own attributes and
-        // those on its fields and variants; any other item resets it.
-        let ctx = type_attrs.map_or(AttrContext::default(), |attrs| {
+        // The attribute context covers the item's own attributes and
+        // those inside it. Only the exemption carries into a nested item.
+        let mut ctx = type_attrs.map_or(AttrContext::default(), |attrs| {
             let opted_out = derives::swap_item_derives(attrs, serde_enabled);
             if !opted_out {
                 for span in attrs::plain_serde_derive_spans(attrs) {
@@ -396,8 +446,43 @@ impl VisitMut for MaskAllWalker {
             }
             AttrContext::for_type(attrs, opted_out)
         });
+        if let Some(attrs) = item_attrs_mut(item) {
+            ctx = ctx.with_item_attrs(attrs);
+        }
+        ctx.exempt |= marked || self.attr_ctx.exempt;
         let outer = std::mem::replace(&mut self.attr_ctx, ctx);
         visit_mut::visit_item_mut(self, item);
+        self.attr_ctx = outer;
+    }
+
+    // An impl or trait item inherits its container's context: pyo3's
+    // `#[pymethods]` on an impl reads the docs of its methods.
+
+    fn visit_impl_item_mut(&mut self, item: &mut syn::ImplItem) {
+        let attrs = match item {
+            syn::ImplItem::Const(i) => Some(&mut i.attrs),
+            syn::ImplItem::Fn(i) => Some(&mut i.attrs),
+            syn::ImplItem::Type(i) => Some(&mut i.attrs),
+            syn::ImplItem::Macro(i) => Some(&mut i.attrs),
+            _ => None,
+        };
+        let outer = self.attr_ctx;
+        self.attr_ctx = member_context(outer, attrs);
+        visit_mut::visit_impl_item_mut(self, item);
+        self.attr_ctx = outer;
+    }
+
+    fn visit_trait_item_mut(&mut self, item: &mut syn::TraitItem) {
+        let attrs = match item {
+            syn::TraitItem::Const(i) => Some(&mut i.attrs),
+            syn::TraitItem::Fn(i) => Some(&mut i.attrs),
+            syn::TraitItem::Type(i) => Some(&mut i.attrs),
+            syn::TraitItem::Macro(i) => Some(&mut i.attrs),
+            _ => None,
+        };
+        let outer = self.attr_ctx;
+        self.attr_ctx = member_context(outer, attrs);
+        visit_mut::visit_trait_item_mut(self, item);
         self.attr_ctx = outer;
     }
 
@@ -486,7 +571,7 @@ impl VisitMut for MaskAllWalker {
         // would re-pool everything into `self.skipped`. Strict mode
         // propagates: an outer `#[mask_all(strict)]` constrains every
         // descendant module the same way.
-        process_module(m, self.strict);
+        process_module(m, self.strict, self.attr_ctx.exempt);
     }
 
     fn visit_item_const_mut(&mut self, item: &mut ItemConst) {
@@ -1023,6 +1108,77 @@ mod tests {
             vec![PlainDerive, AttributeLiteral]
         };
         assert_eq!(skip_reasons(&serde), want);
+    }
+
+    #[test]
+    fn docs_under_attribute_macros_record_a_skip() {
+        use skip::SkipReason::AttributeLiteral;
+        let cases = [
+            (
+                quote! { #[pyfunction] #[doc = "d"] pub fn f() {} },
+                vec![AttributeLiteral],
+            ),
+            (
+                quote! { #[pymethods] impl T { #[doc = "d"] pub fn f() {} } },
+                vec![AttributeLiteral],
+            ),
+            (quote! { #[inline] #[doc = "d"] pub fn f() {} }, vec![]),
+            // An item nested in a function does not inherit its docs rule.
+            (
+                quote! { #[pyfunction] pub fn f() { #[doc = "d"] fn g() {} } },
+                vec![],
+            ),
+        ];
+        for (body, want) in cases {
+            assert_eq!(skip_reasons(&body), want, "{body}");
+        }
+    }
+
+    #[test]
+    fn unmasked_attrs_exempts_an_item_and_its_contents() {
+        for body in [
+            quote! {
+                #[unmasked_attrs]
+                #[tokio::main(flavor = "current_thread")]
+                #[doc = "d"]
+                pub fn f() { #[x("s")] let _a = 1; }
+            },
+            quote! { #[litmask::unmasked_attrs] impl T { #[x("s")] #[doc = "d"] fn f() {} } },
+            quote! {
+                #[unmasked_attrs]
+                #[derive(Debug, thiserror::Error)]
+                pub enum E {
+                    #[doc = "d"]
+                    #[error("e")]
+                    A,
+                }
+            },
+        ] {
+            assert_eq!(skip_reasons(&body), [], "{body}");
+            let out = process(&body, true);
+            assert!(!out.contains("unmasked_attrs"), "marker kept: {out}");
+        }
+        // A module's exemption covers its items.
+        for (exempt, want) in [(true, 0), (false, 1)] {
+            let mut walker = MaskAllWalker::for_module(true, exempt);
+            let mut item: Item = syn::parse_quote! { #[x("s")] pub fn f() {} };
+            walker.visit_item_mut(&mut item);
+            assert_eq!(walker.skipped.len(), want, "exempt: {exempt}");
+        }
+        // Derive swapping is unaffected.
+        let out = process(
+            &quote! { #[unmasked_attrs] #[derive(Debug)] pub struct S; },
+            true,
+        );
+        assert!(out.contains("MaskDebug"), "{out}");
+        // The exemption ends with the item.
+        assert_eq!(
+            skip_reasons(&quote! {
+                #[unmasked_attrs] pub fn f() {}
+                #[x("s")] pub fn g() {}
+            }),
+            [skip::SkipReason::AttributeLiteral]
+        );
     }
 
     #[test]

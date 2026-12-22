@@ -11,12 +11,13 @@ use quote::ToTokens;
 use syn::punctuated::Punctuated;
 use syn::{Attribute, Meta, Path, Token};
 
-/// What a type's derives imply for the attributes on it, its fields,
-/// and its variants. The default fits any item that is not a type.
+/// What an item's derives and attributes imply for the attributes on
+/// it and inside it. The default fits an item with neither.
 #[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
 pub(super) struct AttrContext {
-    /// The type opted out of derive-swapping with `#[unmasked_derive]`:
-    /// the user chose plain derives, so its attributes are not checked.
+    /// The item, or one around it, carries `#[unmasked_attrs]`, or the
+    /// type opted out of derive-swapping with `#[unmasked_derive]`: the
+    /// user chose to keep its attribute text, so it is not checked.
     pub(super) exempt: bool,
     /// Its serde derives are litmask's masking ones, which mask
     /// `#[serde(rename = "...")]` text themselves.
@@ -26,7 +27,46 @@ pub(super) struct AttrContext {
     pub(super) docs_reach_runtime: bool,
 }
 
+/// Marker attribute that exempts one item, and everything inside it,
+/// from attribute-literal checks. `#[mask_all]` strips it; outside a
+/// `#[mask_all]` module the `unmasked_attrs` attribute macro is a no-op.
+pub(super) const ATTRS_OPT_OUT: &str = "unmasked_attrs";
+
+/// True when `attr` is the bare-path marker `name`, matched on the last
+/// segment so `#[litmask::name]` counts too.
+pub(super) fn is_marker(attr: &Attribute, name: &str) -> bool {
+    matches!(attr.meta, Meta::Path(_))
+        && attr
+            .path()
+            .segments
+            .last()
+            .is_some_and(|seg| seg.ident == name)
+}
+
+/// Strip the marker `name` from `attrs`, returning whether it was there.
+pub(super) fn take_marker(attrs: &mut Vec<Attribute>, name: &str) -> bool {
+    let before = attrs.len();
+    attrs.retain(|attr| !is_marker(attr, name));
+    attrs.len() != before
+}
+
 impl AttrContext {
+    /// Fold in an item's own attributes: an unknown attribute macro on
+    /// it, such as pyo3's `#[pyfunction]`, may read its doc comments.
+    pub(super) fn with_item_attrs(mut self, attrs: &[Attribute]) -> Self {
+        let mut metas = Vec::new();
+        for attr in attrs {
+            effective_metas(&attr.meta, &mut metas);
+        }
+        if metas
+            .iter()
+            .any(|meta| kind(meta.path()) == AttrKind::Runtime)
+        {
+            self.docs_reach_runtime = true;
+        }
+        self
+    }
+
     /// Context for a struct, enum, or union after derive-swapping.
     pub(super) fn for_type(attrs: &[Attribute], opted_out: bool) -> Self {
         if opted_out {
@@ -111,6 +151,7 @@ const COMPILE_TIME: &[&str] = &[
     "target_feature",
     "test",
     "track_caller",
+    "unmasked_attrs",
     "unmasked_derive",
     "unsafe",
     "used",

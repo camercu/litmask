@@ -543,11 +543,13 @@ pub fn weak_mask(input: TokenStream) -> TokenStream {
 ///   clap's `#[arg(help = "...")]` (`attribute_literal`). Attributes
 ///   rustc consumes at compile time (`cfg`, `allow`, `must_use`,
 ///   `deprecated`, `repr`, ...) are exempt. A doc comment counts only on
-///   a type with a derive outside the standard library, serde, and
-///   litmask (clap's `Parser` reads doc comments as help text), and a
-///   `#[serde(...)]` attribute only where the type's serde derives are
-///   not litmask's masking ones. `#[unmasked_derive]` on a type exempts
-///   it and its fields and variants.
+///   an item, or inside a type, impl, or trait, with a derive outside
+///   the standard library, serde, and litmask (clap's `Parser` reads
+///   doc comments as help text) or an attribute macro (pyo3's
+///   `#[pyfunction]`). A `#[serde(...)]` attribute counts only where
+///   the type's serde derives are not litmask's masking ones.
+///   [`macro@unmasked_attrs`] on an item exempts it and everything
+///   inside it; `#[unmasked_derive]` on a type exempts it too.
 /// - A plain `Serialize` / `Deserialize` derive remains because
 ///   litmask was built without `unstable-serde` (`plain_derive`): its
 ///   impl embeds the type's names.
@@ -591,6 +593,25 @@ pub fn mask_all(attr: TokenStream, item: TokenStream) -> TokenStream {
 /// identity no-op, so it is always valid to write.
 #[proc_macro_attribute]
 pub fn unmasked_derive(_attr: TokenStream, item: TokenStream) -> TokenStream {
+    item
+}
+
+/// Exempt one item, and everything inside it, from `#[mask_all]`'s
+/// attribute-literal checks.
+///
+/// `#[mask_all]` cannot mask attribute text, so it flags a string
+/// literal in an attribute that may reach runtime output, such as
+/// `#[tokio::main(flavor = "current_thread")]` or thiserror's
+/// `#[error("...")]`, and doc comments that a derive or attribute macro
+/// may read (an error under `#[mask_all(strict)]`). Annotate the item
+/// with `#[unmasked_attrs]` to keep that text as written. It applies to
+/// any item: a function, type, impl, trait, or module. Derive-swapping
+/// and literal masking in its body are unaffected.
+///
+/// `#[mask_all]` consumes the marker. Outside a `#[mask_all]` module the
+/// attribute is an identity no-op.
+#[proc_macro_attribute]
+pub fn unmasked_attrs(_attr: TokenStream, item: TokenStream) -> TokenStream {
     item
 }
 

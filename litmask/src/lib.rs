@@ -377,6 +377,24 @@ pub use litmask_macros::unmasked_derive;
 
 /// # Examples
 ///
+/// The doc comment stays as written; the literal in the body is still
+/// masked:
+///
+/// ```
+/// #[litmask::mask_all(strict)]
+/// mod m {
+///     /// Greets.
+///     #[litmask::unmasked_attrs]
+///     pub fn greet() -> String {
+///         "hello".to_owned()
+///     }
+/// }
+/// assert_eq!(m::greet(), "hello");
+/// ```
+pub use litmask_macros::unmasked_attrs;
+
+/// # Examples
+///
 /// The External form needs a key-bearing seal, so it cannot run at the
 /// Embedded tier this crate's doctests build under:
 ///

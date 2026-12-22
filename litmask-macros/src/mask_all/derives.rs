@@ -90,23 +90,10 @@ fn rewrite_meta(meta: &mut Meta, serde_enabled: bool) {
     }
 }
 
-/// True when `attr` is the [`OPT_OUT`] marker (a bare path attribute
-/// whose last segment is `unmasked_derive`).
-fn is_opt_out(attr: &Attribute) -> bool {
-    matches!(attr.meta, syn::Meta::Path(_))
-        && attr
-            .path()
-            .segments
-            .last()
-            .is_some_and(|seg| seg.ident == OPT_OUT)
-}
-
 /// Strip the [`OPT_OUT`] marker if present, returning whether the item
 /// opted out — the caller then skips derive-swapping for that item.
 pub(super) fn take_opt_out(attrs: &mut Vec<Attribute>) -> bool {
-    let before = attrs.len();
-    attrs.retain(|attr| !is_opt_out(attr));
-    attrs.len() != before
+    super::attrs::take_marker(attrs, OPT_OUT)
 }
 
 #[cfg(test)]
@@ -201,7 +188,11 @@ mod tests {
             struct S;
         });
         assert!(take_opt_out(&mut di.attrs));
-        assert!(!di.attrs.iter().any(is_opt_out));
+        assert!(
+            !di.attrs
+                .iter()
+                .any(|attr| super::super::attrs::is_marker(attr, OPT_OUT))
+        );
         // `take_opt_out` only removes the marker; the derive is left
         // for the caller to (deliberately) skip.
         assert_eq!(derive_paths(&di), vec!["Debug"]);
