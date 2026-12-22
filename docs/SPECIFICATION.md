@@ -1875,7 +1875,8 @@ module according to the substitution table in §2.3.2.
 without modification:
 
 - Pattern positions (match arms, `if let`, `while let`)
-- `const` and `static` initializers, `const fn` bodies, and `const { }` blocks
+- `const` and `static` initializers, `const fn` bodies, `const { }` blocks,
+  array lengths, const generic arguments, and enum discriminants
 - Attribute strings (`#[doc = "..."]`, `#[cfg(...)]`, etc.; see §2.3.2.8)
 - Inside `mask!`, litmask's other masking macros, `unmasked!`, or `weak_mask!`
   invocations (`mask_format!` arguments are walked like `format!`'s)

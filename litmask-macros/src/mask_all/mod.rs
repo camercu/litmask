@@ -236,6 +236,12 @@ struct MaskAllWalker {
 }
 
 impl MaskAllWalker {
+    fn visit_const_expr(&mut self, expr: &mut Expr) {
+        self.const_depth += 1;
+        self.visit_expr_mut(expr);
+        self.const_depth -= 1;
+    }
+
     fn take_context_depths(&mut self) -> [usize; 4] {
         [
             std::mem::take(&mut self.const_depth),
@@ -648,6 +654,49 @@ impl VisitMut for MaskAllWalker {
         self.const_depth -= usize::from(is_const);
     }
 
+    // Array lengths, const generic arguments, and enum discriminants are
+    // const contexts too. A type is never a pattern or an operand, even
+    // inside one (`let a: [u8; N]`).
+
+    fn visit_type_mut(&mut self, ty: &mut syn::Type) {
+        let pattern = std::mem::take(&mut self.pattern_depth);
+        let operand = std::mem::take(&mut self.operand_depth);
+        visit_mut::visit_type_mut(self, ty);
+        self.pattern_depth = pattern;
+        self.operand_depth = operand;
+    }
+
+    fn visit_type_array_mut(&mut self, array: &mut syn::TypeArray) {
+        self.visit_type_mut(&mut array.elem);
+        self.visit_const_expr(&mut array.len);
+    }
+
+    fn visit_expr_repeat_mut(&mut self, repeat: &mut syn::ExprRepeat) {
+        for attr in &mut repeat.attrs {
+            self.visit_attribute_mut(attr);
+        }
+        self.visit_expr_mut(&mut repeat.expr);
+        self.visit_const_expr(&mut repeat.len);
+    }
+
+    fn visit_generic_argument_mut(&mut self, arg: &mut syn::GenericArgument) {
+        if let syn::GenericArgument::Const(expr) = arg {
+            self.visit_const_expr(expr);
+        } else {
+            visit_mut::visit_generic_argument_mut(self, arg);
+        }
+    }
+
+    fn visit_variant_mut(&mut self, variant: &mut syn::Variant) {
+        for attr in &mut variant.attrs {
+            self.visit_attribute_mut(attr);
+        }
+        self.visit_fields_mut(&mut variant.fields);
+        if let Some((_, expr)) = &mut variant.discriminant {
+            self.visit_const_expr(expr);
+        }
+    }
+
     fn visit_expr_const_mut(&mut self, block: &mut syn::ExprConst) {
         self.const_depth += 1;
         visit_mut::visit_expr_const_mut(self, block);
@@ -978,6 +1027,25 @@ mod tests {
                 pub fn h() { const { assert!(true, "a") }; let _ = "runtime"; }
             }),
             [ConstInitializer, ConstInitializer, ConstInitializer]
+        );
+    }
+
+    #[test]
+    fn lengths_const_arguments_and_discriminants_are_const_contexts() {
+        use skip::SkipReason::ConstInitializer;
+        assert_eq!(
+            skip_reasons(&quote! {
+                pub fn f() {
+                    let _a = [0u8; "abcd".len()];
+                    let _b: [u8; "ab".len()] = [0; 2];
+                    let _c = "runtime";
+                }
+                pub struct G<const N: usize>;
+                pub fn g() -> G<{ "abc".len() }> { G }
+                #[repr(usize)]
+                pub enum E { A = "x".len() }
+            }),
+            [ConstInitializer; 4]
         );
     }
 
