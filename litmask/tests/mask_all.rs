@@ -743,6 +743,15 @@ mod macro_operands {
         pub static COUNTER: std::cell::Cell<u8> = const { std::cell::Cell::new(2) };
     }
 
+    pub fn local_counter() -> u8 {
+        #[litmask::unmasked_attrs]
+        thread_local! {
+            /// Per-thread, in a fn body.
+            static LOCAL: std::cell::Cell<u8> = const { std::cell::Cell::new(3) };
+        }
+        LOCAL.with(std::cell::Cell::get)
+    }
+
     /// The nested fn runs at runtime, so its literal is masked.
     pub const fn nested_in_const_fn() -> fn() -> String {
         fn inner() -> String {
@@ -805,4 +814,5 @@ fn fn_nested_in_const_fn_is_masked() {
 fn marked_item_macros_keep_their_docs() {
     assert_eq!(macro_operands::generated(), 1);
     assert_eq!(macro_operands::COUNTER.with(std::cell::Cell::get), 2);
+    assert_eq!(macro_operands::local_counter(), 3);
 }

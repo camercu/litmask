@@ -212,8 +212,7 @@ pub(super) fn literal_spans_outside_attributes(tokens: &TokenStream2) -> Vec<pro
 /// Every string-shaped literal token, `mask!` arguments included: a
 /// macro the walker does not evaluate may echo its tokens as text.
 /// With `skip_attributes`, literals in `#[..]` and `#![..]` groups are
-/// left out, except inside a macro call (`name!(..)`): that macro may
-/// turn any of its tokens into text.
+/// left out, at any depth.
 fn collect_string_literal_spans(
     tokens: &TokenStream2,
     skip_attributes: bool,
@@ -221,13 +220,8 @@ fn collect_string_literal_spans(
 ) {
     use proc_macro2::{Delimiter, TokenTree};
     let mut after_pound = false;
-    let mut after_bang_call = false;
-    let mut prev_ident = false;
     for tt in tokens.clone() {
         let attribute_group = after_pound;
-        let macro_call = after_bang_call;
-        after_bang_call = prev_ident && matches!(&tt, TokenTree::Punct(p) if p.as_char() == '!');
-        prev_ident = matches!(&tt, TokenTree::Ident(_));
         after_pound = matches!(&tt, TokenTree::Punct(p) if p.as_char() == '#')
             || (after_pound && matches!(&tt, TokenTree::Punct(p) if p.as_char() == '!'));
         match tt {
@@ -244,7 +238,7 @@ fn collect_string_literal_spans(
                 let skipped =
                     skip_attributes && attribute_group && g.delimiter() == Delimiter::Bracket;
                 if !skipped {
-                    collect_string_literal_spans(&g.stream(), skip_attributes && !macro_call, out);
+                    collect_string_literal_spans(&g.stream(), skip_attributes, out);
                 }
             }
             _ => {}

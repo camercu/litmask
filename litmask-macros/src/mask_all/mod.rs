@@ -359,12 +359,8 @@ impl MaskAllWalker {
                 self.rewrite_or_warn(em, head_arity, RewriteShape::Wrap)
             }
             MacroFamily::UserDefined => {
-                for lit_span in string_literal_spans(&em.mac.tokens) {
-                    self.skipped.push(SkipRecord::from_span(
-                        SkipReason::UnrecognizedMacro,
-                        lit_span,
-                    ));
-                }
+                let exempt = self.attr_ctx.exempt;
+                self.record_literals(&em.mac, SkipReason::UnrecognizedMacro, exempt);
                 None
             }
             MacroFamily::AssertNoMessage => self.walk_macro_args(em),
@@ -453,6 +449,40 @@ impl MaskAllWalker {
                 None
             }
             TemplateParse::Absent => None,
+        }
+    }
+}
+
+impl MaskAllWalker {
+    fn visit_stmt_inner(&mut self, stmt: &mut Stmt) {
+        // Recurse first so the rewrite operates on already-walked
+        // children if any.
+        visit_mut::visit_stmt_mut(self, stmt);
+
+        // Statement-position macro invocations (`println!(...);`,
+        // `format!(...);` as a statement, etc.) parse as `Stmt::Macro`,
+        // NOT `Stmt::Expr(Expr::Macro)`. `visit_expr_mut` never sees
+        // them. Promote known macro families to a block expression
+        // here.
+        let Stmt::Macro(stmt_mac) = stmt else { return };
+        if !self.in_warnable_context() {
+            if let Some(reason) = self.current_skip_reason() {
+                self.record_macro_literals(&stmt_mac.mac, reason);
+            }
+            return;
+        }
+        // Synthesize an Expr::Macro from the Stmt::Macro and run it
+        // through the same rewrite pipeline used by visit_expr_mut.
+        // The original statement's semicolon token (or absence
+        // thereof) is preserved on the rewritten Stmt::Expr so the
+        // expression-statement vs trailing-expression distinction is
+        // honored.
+        let synthetic_expr = Expr::Macro(syn::ExprMacro {
+            attrs: stmt_mac.attrs.clone(),
+            mac: stmt_mac.mac.clone(),
+        });
+        if let Some(rewritten) = self.try_rewrite_macro(&synthetic_expr) {
+            *stmt = Stmt::Expr(rewritten, stmt_mac.semi_token);
         }
     }
 }
@@ -652,8 +682,9 @@ impl VisitMut for MaskAllWalker {
     }
 
     // Associated consts, const parameter defaults, array lengths, const
-    // generic arguments, and enum discriminants are const contexts too. A type is never a pattern or an operand, even
-    // inside one (`let a: [u8; N]`).
+    // generic arguments, and enum discriminants are const contexts too.
+    // A type is never a pattern or an operand, even inside one
+    // (`let a: [u8; N]`).
 
     fn visit_type_mut(&mut self, ty: &mut syn::Type) {
         let pattern = std::mem::take(&mut self.pattern_depth);
@@ -719,35 +750,31 @@ impl VisitMut for MaskAllWalker {
     }
 
     fn visit_stmt_mut(&mut self, stmt: &mut Stmt) {
-        // Recurse first so the rewrite operates on already-walked
-        // children if any.
-        visit_mut::visit_stmt_mut(self, stmt);
+        // `#[unmasked_attrs]` on a statement macro such as
+        // `thread_local!` in a fn body: rustc rejects an attribute macro
+        // there, so the marker must not be left in place.
+        let marked = match stmt {
+            Stmt::Macro(m) => attrs::take_marker(&mut m.attrs, attrs::ATTRS_OPT_OUT),
+            _ => false,
+        };
+        let outer = self.attr_ctx;
+        self.attr_ctx.exempt |= marked;
+        self.visit_stmt_inner(stmt);
+        self.attr_ctx = outer;
+    }
 
-        // Statement-position macro invocations (`println!(...);`,
-        // `format!(...);` as a statement, etc.) parse as `Stmt::Macro`,
-        // NOT `Stmt::Expr(Expr::Macro)`. `visit_expr_mut` never sees
-        // them. Promote known macro families to a block expression
-        // here.
-        let Stmt::Macro(stmt_mac) = stmt else { return };
-        if !self.in_warnable_context() {
-            if let Some(reason) = self.current_skip_reason() {
-                self.record_macro_literals(&stmt_mac.mac, reason);
-            }
-            return;
-        }
-        // Synthesize an Expr::Macro from the Stmt::Macro and run it
-        // through the same rewrite pipeline used by visit_expr_mut.
-        // The original statement's semicolon token (or absence
-        // thereof) is preserved on the rewritten Stmt::Expr so the
-        // expression-statement vs trailing-expression distinction is
-        // honored.
-        let synthetic_expr = Expr::Macro(syn::ExprMacro {
-            attrs: stmt_mac.attrs.clone(),
-            mac: stmt_mac.mac.clone(),
-        });
-        if let Some(rewritten) = self.try_rewrite_macro(&synthetic_expr) {
-            *stmt = Stmt::Expr(rewritten, stmt_mac.semi_token);
-        }
+    fn visit_foreign_item_mut(&mut self, item: &mut syn::ForeignItem) {
+        let attrs = match item {
+            syn::ForeignItem::Fn(i) => Some(&mut i.attrs),
+            syn::ForeignItem::Static(i) => Some(&mut i.attrs),
+            syn::ForeignItem::Type(i) => Some(&mut i.attrs),
+            syn::ForeignItem::Macro(i) => Some(&mut i.attrs),
+            _ => None,
+        };
+        let outer = self.attr_ctx;
+        self.attr_ctx = member_context(outer, attrs);
+        visit_mut::visit_foreign_item_mut(self, item);
+        self.attr_ctx = outer;
     }
 
     fn visit_pat_mut(&mut self, pat: &mut Pat) {
@@ -1168,13 +1195,13 @@ mod tests {
                 quote! { impl T { #[unmasked_attrs] my! { #[doc = "d"] } } },
                 vec![],
             ),
-            // A macro called inside the body may turn any token into text.
+            // The marker covers attributes in macros called in the body.
             (
                 quote! {
                     #[unmasked_attrs]
                     macro_rules! m { () => { const S: &str = stringify!(#[doc = "x"]); } }
                 },
-                vec![UnrecognizedMacro],
+                vec![],
             ),
             (
                 quote! {
@@ -1333,6 +1360,57 @@ mod tests {
         ];
         for (body, want) in cases {
             assert_eq!(skip_reasons(&body), want, "{body}");
+        }
+    }
+
+    #[test]
+    fn unmasked_attrs_reaches_every_macro_position() {
+        use skip::SkipReason::UnrecognizedMacro;
+        let tl = quote! { thread_local! { #[doc = "d"] static C: u8 = 0; } };
+        let cases = [
+            // Statement position.
+            (quote! { pub fn f() { #tl } }, vec![UnrecognizedMacro]),
+            (quote! { #[unmasked_attrs] pub fn f() { #tl } }, vec![]),
+            (quote! { pub fn f() { #[unmasked_attrs] #tl } }, vec![]),
+            (
+                quote! { pub fn f() { my!(#[doc = "d"]); } },
+                vec![UnrecognizedMacro],
+            ),
+            (
+                quote! { #[unmasked_attrs] pub fn f() { my!(#[doc = "d"]); } },
+                vec![],
+            ),
+            // Inherited from a module.
+            (
+                quote! { #[unmasked_attrs] mod m { macro_rules! x { () => { #[doc = "d"] fn g() {} } } } },
+                vec![],
+            ),
+            // Members of a trait or foreign block.
+            (
+                quote! { trait T { #[unmasked_attrs] my! { #[doc = "d"] } } },
+                vec![],
+            ),
+            (
+                quote! { extern "C" { #[unmasked_attrs] my! { #[doc = "d"] } } },
+                vec![],
+            ),
+            (
+                quote! { extern "C" { my! { #[doc = "d"] } } },
+                vec![UnrecognizedMacro],
+            ),
+            // Nested macro calls in a marked item, which keep their docs.
+            (
+                quote! {
+                    #[unmasked_attrs]
+                    macro_rules! m { () => { thread_local! { #[doc = "d"] static C: u8 = 0; } } }
+                },
+                vec![],
+            ),
+        ];
+        for (body, want) in cases {
+            assert_eq!(skip_reasons(&body), want, "{body}");
+            let out = process(&body, true);
+            assert!(!out.contains("unmasked_attrs"), "marker kept: {out}");
         }
     }
 

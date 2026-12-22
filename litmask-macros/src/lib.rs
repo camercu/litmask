@@ -548,8 +548,9 @@ pub fn weak_mask(input: TokenStream) -> TokenStream {
 /// - The literal is inside a macro the walker never rewrites: a macro
 ///   outside expression or statement position (a `macro_rules!` body,
 ///   `thread_local!`), or a macro in a `const`, `static`, or pattern.
-///   Literals in attributes and doc comments in the macro's tokens count
-///   too; [`macro@unmasked_attrs`] on the macro item exempts them.
+///   Literals in attributes and doc comments in any macro's tokens count
+///   too; [`macro@unmasked_attrs`] on the macro, or on an item around
+///   it, exempts them, including in macros called in those tokens.
 /// - The literal is in an attribute a derive or attribute macro may
 ///   turn into runtime data, such as thiserror's `#[error("...")]` or
 ///   clap's `#[arg(help = "...")]` (`attribute_literal`). Attributes
@@ -616,13 +617,16 @@ pub fn unmasked_derive(_attr: TokenStream, item: TokenStream) -> TokenStream {
 /// `#[mask_all]` cannot mask attribute text, so it flags a string
 /// literal in an attribute that may reach runtime output, such as
 /// `#[tokio::main(flavor = "current_thread")]` or thiserror's
-/// `#[error("...")]`, and doc comments that a derive or attribute macro
-/// may read (an error under `#[mask_all(strict)]`). Annotate the item
-/// with `#[unmasked_attrs]` to keep that text as written. It applies to
-/// any item: a function, type, impl, trait, or module. Derive-swapping
-/// and literal masking in its body are unaffected. Write the marker
-/// directly on an item: `#[mask_all]` does not look for it on a field,
-/// variant, or statement, or inside `cfg_attr`. It is matched by the
+/// `#[error("...")]`, doc comments that a derive or attribute macro may
+/// read, and every attribute literal inside a macro's tokens, such as a
+/// doc comment in a `macro_rules!` body (an error under
+/// `#[mask_all(strict)]`). Annotate the item with `#[unmasked_attrs]`
+/// to keep that text as written. It applies to any item: a function,
+/// type, impl, trait, module, or macro item such as `macro_rules!` or
+/// `thread_local!`, also as a statement in a fn body. Derive-swapping,
+/// literal masking in its body, and the other literals in a macro's
+/// tokens are unaffected. `#[mask_all]` does not look for the marker on
+/// a field or variant, or inside `cfg_attr`. It is matched by the
 /// last segment of its path, so `#[litmask::unmasked_attrs]` works and
 /// an alias made with `use ... as` does not.
 ///
