@@ -254,7 +254,7 @@ impl MaskAllWalker {
     /// that does not parse as expressions is left for rustc to report.
     fn walk_macro_args(&mut self, em: &syn::ExprMacro) -> Option<Expr> {
         use syn::parse::Parser as _;
-        let Ok(mut args) = syn::punctuated::Punctuated::<Expr, syn::Token![,]>::parse_terminated
+        let Ok(args) = syn::punctuated::Punctuated::<Expr, syn::Token![,]>::parse_terminated
             .parse2(em.mac.tokens.clone())
         else {
             self.record_macro_literals(&em.mac, SkipReason::UnrecognizedMacro);
@@ -274,6 +274,9 @@ impl MaskAllWalker {
                 cond.span(),
             )
         });
+        // Drop a trailing comma so the message appends cleanly.
+        let mut args: syn::punctuated::Punctuated<Expr, syn::Token![,]> =
+            args.into_iter().collect();
         for arg in &mut args {
             self.visit_expr_mut(arg);
         }

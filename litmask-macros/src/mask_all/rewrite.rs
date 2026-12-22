@@ -34,18 +34,16 @@ pub(super) fn build_rewrite(
         .last()
         .expect("classified path has a last segment")
         .ident;
-    let s = mixed_site_s();
     match shape {
         RewriteShape::Replace => syn::parse_quote! {
             ::litmask::mask_format!(#template_and_args)
         },
-        RewriteShape::Wrap => {
-            let head_prefix = quote! { #(#heads,)* };
-            syn::parse_quote! {{
-                let #s = ::litmask::mask_format!(#template_and_args);
-                #macro_name!(#head_prefix "{}", #s)
-            }}
-        }
+        // The masked message stays a message argument, so the macro
+        // still evaluates it lazily (an assert only on failure) and
+        // after its head (the `write!` writer).
+        RewriteShape::Wrap => syn::parse_quote! {
+            #macro_name!(#(#heads,)* "{}", ::litmask::mask_format!(#template_and_args))
+        },
     }
 }
 
@@ -53,7 +51,7 @@ pub(super) fn build_rewrite(
 pub(super) enum RewriteShape {
     /// Replace the entire invocation with a `mask_format!(...)` call.
     Replace,
-    /// Wrap as `{ let __s = mask_format!(...); <macro>(<head>, "{}", __s) }`.
+    /// Wrap as `<macro>!(<head>, "{}", mask_format!(...))`.
     Wrap,
 }
 
@@ -147,10 +145,6 @@ pub(super) fn classify_template(tokens: &TokenStream2, head_arity: usize) -> Tem
             TemplateParse::NonLiteral
         }
     })
-}
-
-fn mixed_site_s() -> syn::Ident {
-    syn::Ident::new("__s", proc_macro2::Span::mixed_site())
 }
 
 /// Replace the macro path of `em` with `::litmask::<masked_name>`,

@@ -682,6 +682,45 @@ mod macro_operands {
     pub fn bare_assert(v: &str) {
         assert!(v != "forbidden");
     }
+
+    pub fn trailing_comma(v: &str) {
+        assert!(v != "forbidden",);
+    }
+
+    // Each message argument bumps `calls` when evaluated.
+    pub fn lazy_messages(calls: &std::cell::Cell<u8>, ok: bool) {
+        let note = || {
+            calls.set(calls.get() + 1);
+            "evaluated"
+        };
+        assert!(ok, "{} {}", note(), "assert");
+        debug_assert!(ok, "{} {}", note(), "debug_assert");
+        assert_eq!(ok, true, "{} {}", note(), "assert_eq");
+        if !ok {
+            panic!("{} {}", note(), "panic");
+        }
+    }
+}
+
+/// `assert!` evaluates its message arguments only when the assertion
+/// fails; the masked rewrite must too.
+#[test]
+fn assert_message_arguments_stay_lazy() {
+    let calls = std::cell::Cell::new(0);
+    macro_operands::lazy_messages(&calls, true);
+    assert_eq!(calls.get(), 0);
+    let msg = common::assert_panic_msg(std::panic::AssertUnwindSafe(|| {
+        macro_operands::lazy_messages(&calls, false);
+    }));
+    assert_eq!(msg, "evaluated assert");
+    assert_eq!(calls.get(), 1);
+}
+
+#[test]
+fn assert_with_a_trailing_comma_keeps_its_panic_message() {
+    macro_operands::trailing_comma("allowed");
+    let msg = common::assert_panic_msg(|| macro_operands::trailing_comma("forbidden"));
+    assert_eq!(msg, r#"assertion failed: v != "forbidden""#);
 }
 
 #[test]
@@ -697,6 +736,5 @@ fn macro_operands_keep_their_behavior_once_masked() {
 #[test]
 fn bare_assert_with_a_literal_keeps_its_panic_message() {
     let msg = common::assert_panic_msg(|| macro_operands::bare_assert("forbidden"));
-    assert!(msg.starts_with("assertion failed: v"), "{msg}");
-    assert!(msg.contains(r#""forbidden""#), "{msg}");
+    assert_eq!(msg, r#"assertion failed: v != "forbidden""#);
 }
