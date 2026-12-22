@@ -76,9 +76,7 @@ runtime key provisioning — the keyless Embedded default recomputes
 A leaked `target/` directory can expose the plaintext mask key, artifact
 seed, and build-time unlock material. Protect the root seed too. It can
 reproduce a package's artifact seed when combined with the corresponding
-build inputs. See SPECIFICATION §1.5.2 and §1.7.5. rustc dep-info there
-also records, in plaintext, each environment variable value read by
-`mask_env!`, `mask_option_env!`, or a nested `env!` in `mask_concat!`.
+build inputs. See SPECIFICATION §1.5.2 and §1.7.5.
 
 A key channel set to non-UTF-8 bytes after a build with it unset can leave
 the crate at the Embedded tier without an error: cargo does not rerun

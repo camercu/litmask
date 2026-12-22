@@ -189,9 +189,22 @@ pub fn init(input: TokenStream) -> TokenStream {
 ///
 /// # Rebuild on file change
 ///
-/// Like stdlib `include_str!`, editing the file rebuilds the caller.
-/// The expansion names the file in an unused `include_bytes!` const so
-/// rustc records it as a dependency; the const is never codegened.
+/// Cargo does NOT automatically rebuild when the included file
+/// changes on disk — proc-macros read files via `std::fs` outside
+/// of rustc's normal dependency-tracking. Workarounds:
+///
+/// - `cargo clean` (heavy).
+/// - Touch any source file in the consumer crate to invalidate the
+///   incremental cache.
+/// - Have the consumer crate's `build.rs` print
+///   `cargo:rerun-if-changed=PATH` for the included file.
+///
+/// Stdlib `include_str!` is rebuild-tracked by the compiler because
+/// it's a compiler builtin; `proc_macro::tracked_path::path` is the
+/// stable-future equivalent but remains nightly-only. litmask does not
+/// borrow the builtin's tracking: naming the file in emitted code would
+/// put its plaintext into library metadata
+/// (`litmask/tests/library_output_scrub.rs`).
 ///
 /// # Errors
 ///
@@ -218,8 +231,9 @@ pub fn mask_include_str(input: TokenStream) -> TokenStream {
 ///
 /// # Rebuild on file change
 ///
-/// Editing the file rebuilds the caller, as with
-/// [`macro@mask_include_str`].
+/// Same caveat as [`macro@mask_include_str`]: cargo does not auto-
+/// rebuild when the included file changes. See that macro's
+/// rustdoc for the workaround options.
 ///
 /// # Errors
 ///
@@ -268,9 +282,11 @@ pub fn mask_concat(input: TokenStream) -> TokenStream {
 ///
 /// # Rebuild on change
 ///
-/// Like stdlib `env!`, changing the variable rebuilds the caller. rustc
-/// records the variable's value in plaintext dep-info under the build
-/// directory, so treat `target/` as secret.
+/// Unlike stdlib `env!`, cargo does not rebuild when only the variable
+/// changes, for the same reason as [`macro@mask_include_str`]. Have the
+/// consumer crate's `build.rs` print `cargo:rerun-if-env-changed=NAME`.
+/// The same applies to [`macro@mask_option_env`] and a nested `env!`
+/// in [`macro@mask_concat`].
 ///
 /// # Errors
 ///
@@ -293,11 +309,6 @@ pub fn mask_env(input: TokenStream) -> TokenStream {
 /// unset. Mirrors stdlib `option_env!`'s contract exactly — an unset
 /// variable is a legitimate runtime `None`, but a variable that is
 /// present with a non-UTF-8 value is a compile error (NOT `None`).
-///
-/// # Rebuild on change
-///
-/// Setting, changing, or unsetting the variable rebuilds the caller,
-/// with the same plaintext dep-info record as [`macro@mask_env`].
 ///
 /// # Errors
 ///

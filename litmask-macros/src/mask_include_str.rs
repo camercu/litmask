@@ -7,7 +7,7 @@ use std::fs;
 
 use proc_macro::TokenStream;
 
-use crate::common::{Inputs, mask_str, read_lit_str_path};
+use crate::common::{mask_str, read_lit_str_path};
 
 const MACRO_NAME: &str = "mask_include_str";
 
@@ -16,13 +16,7 @@ pub(crate) fn expand(input: TokenStream) -> TokenStream {
     // bare fn item monomorphizes to one concrete lifetime and fails
     // the higher-ranked `for<'a> Fn(&'a Path)` bound on `reader`.
     match read_lit_str_path(input, MACRO_NAME, |p| fs::read_to_string(p)) {
-        Ok((path_lit, content)) => {
-            let mut inputs = Inputs::default();
-            inputs.file(&path_lit);
-            inputs
-                .around(mask_str(path_lit.span(), content.into_bytes()))
-                .into()
-        }
+        Ok((path_lit, content)) => mask_str(path_lit.span(), content.into_bytes()).into(),
         Err(e) => e.to_compile_error().into(),
     }
 }

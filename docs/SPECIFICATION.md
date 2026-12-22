@@ -1512,10 +1512,7 @@ Each `mask_*!` macro introduced in §2.1.3–§2.1.8 SHALL accept the
 same input grammar as its stdlib counterpart insofar as the
 masking semantics permit. Grammar parity gives users a drop-in
 substitution at the call site: rewriting `env!("FOO")` to
-`mask_env!("FOO")` requires no other source change. Rebuild
-behavior SHALL match too: a change to a file or environment variable
-an input macro reads SHALL rebuild the calling crate, as it does for
-the stdlib builtin. `litmask/tests/macro_input_freshness.rs` pins this.
+`mask_env!("FOO")` requires no other source change.
 
 Return types SHALL shift from `&'static`-bound forms to runtime-
 owned forms (`String`, `Vec<u8>`, `Option<String>`) because masked

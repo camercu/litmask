@@ -8,7 +8,7 @@ use std::env::VarError;
 use proc_macro::TokenStream;
 use quote::quote;
 
-use crate::common::{Inputs, compile_error, env_failure, mask_str, require_lit_str};
+use crate::common::{compile_error, env_failure, mask_str, require_lit_str};
 
 const MACRO_NAME: &str = "mask_option_env";
 
@@ -36,7 +36,5 @@ pub(crate) fn expand(input: TokenStream) -> TokenStream {
                 .into();
         }
     };
-    let mut inputs = Inputs::default();
-    inputs.env(&name_lit);
-    inputs.around(expansion).into()
+    expansion.into()
 }

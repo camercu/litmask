@@ -9,7 +9,6 @@
 //! - [`artifact`] — `OUT_DIR` build-artifact loading.
 //! - [`codegen`] — the AEAD-mask token emitters.
 //! - [`stack_limit`] — the `mask_stack!` stack-buffer cap policy.
-//! - [`track`] — rebuild tracking for files and env vars a macro reads.
 //!
 //! Re-exported flat below so callers keep importing `crate::common::*`
 //! regardless of which concern an item lives in.
@@ -21,7 +20,6 @@ mod parse;
 mod path;
 #[cfg(feature = "unstable-stack")]
 mod stack_limit;
-mod track;
 
 pub(crate) use artifact::load_out_dir_artifact;
 // `mask_name` is reachable only through the serde derives' identifier
@@ -36,4 +34,3 @@ pub(crate) use parse::{
     StringLiteral, masked_counterpart, parse_string_literal, read_lit_str_path, require_lit_str,
 };
 pub(crate) use path::{canonicalize_file_path, include_relative_path, manifest_dir};
-pub(crate) use track::Inputs;
