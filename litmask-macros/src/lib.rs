@@ -489,8 +489,12 @@ pub fn weak_mask(input: TokenStream) -> TokenStream {
 /// - `compile_error!`, `cfg!`, `line!`, `column!`, and `module_path!`
 ///   are skipped silently: they take no runtime string literal.
 ///   `module_path!` expands to the module's path, which is not masked.
-/// - Qualified macro paths (`std::format!`, `core::dbg!`, etc.) are
-///   recognized by matching the last path segment.
+/// - A macro path through `std`, `core`, `alloc`, or `litmask`
+///   (`std::format!`, `::core::panic!`) is recognized like its bare
+///   name and keeps its written path. Any other qualified path, such as
+///   `$crate::println!` or a crate's `pretty_assertions::assert_eq!`,
+///   is a user macro: import it and call it bare, or hoist its literal
+///   into a masked `let`, to have its literals masked.
 ///
 /// # Return-type side effects
 ///

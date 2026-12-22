@@ -9,8 +9,8 @@ use proc_macro2::TokenStream as TokenStream2;
 
 /// Recognized macro families. Returned by [`classify_macro`] for each
 /// macro invocation encountered during the walk. The classification
-/// depends on the macro's path (last segment, so qualified paths like
-/// `std::format!` are recognized) and, for the assert family, on the
+/// depends on the macro's path (its last segment, when the path is bare
+/// or through std, core, alloc, or litmask) and, for the assert family, on the
 /// argument count (the no-message form takes a different path from
 /// the custom-message form).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

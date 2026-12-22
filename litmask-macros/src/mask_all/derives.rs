@@ -55,9 +55,9 @@ pub(super) fn swap_item_derives(attrs: &mut Vec<Attribute>, serde_enabled: bool)
 
 /// Rewrite every `#[derive(...)]` in `attrs` in place, swapping each
 /// recognized plain derive for its litmask masking counterpart while
-/// preserving declaration order and every other derive. Last-segment
-/// matching mirrors `classify_macro`, so `serde::Serialize` and
-/// `serde_derive::Serialize` are recognized too. Derives inside
+/// preserving declaration order and every other derive. Matching is by
+/// last segment from any crate, so `serde_derive::Serialize` is
+/// swapped too; swapping masks more, never less. Derives inside
 /// `cfg_attr`, nested or not, are swapped the same way.
 pub(super) fn rewrite_derives(attrs: &mut [Attribute], serde_enabled: bool) {
     for attr in attrs.iter_mut() {

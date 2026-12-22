@@ -2022,9 +2022,13 @@ swapping SHALL be a skip tagged `plain_derive`.
 
 §2.3.3.2 — Under `#[mask_all(strict)]`, every string literal in the
 attributed module MUST be masked by the substitution table, marked with
-`unmasked!()`, or left as §2.3.1.3 and §2.3.2 allow: the compile-time, doc, and
-serde attribute exemptions, the explicit and diagnostic macros, and the
-`#[unmasked_attrs]` and `#[unmasked_derive]` markers.
+`unmasked!()`, or be one of these exemptions: an attribute exempt under
+§2.3.2.8; an argument of litmask's masking macros, `weak_mask!`, or
+`compile_error!`, `cfg!`, `line!`, `column!`, and `module_path!`; or a literal
+covered by `#[unmasked_attrs]` or `#[unmasked_derive]`. Every other skip,
+pattern and const positions included, is an error. Macros, derives, and
+attributes are recognized by written name (docs/THREAT_MODEL.md, "Names under
+`#[mask_all]`").
 
 ### §2.4 Iteration 4 — Build pipeline
 
