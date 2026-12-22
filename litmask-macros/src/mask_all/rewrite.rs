@@ -211,8 +211,9 @@ pub(super) fn literal_spans_outside_attributes(tokens: &TokenStream2) -> Vec<pro
 
 /// Every string-shaped literal token, `mask!` arguments included: a
 /// macro the walker does not evaluate may echo its tokens as text.
-/// With `skip_attributes`, literals in `#[..]` and `#![..]` groups are
-/// left out, at any depth.
+/// With `skip_attributes`, literals in attribute groups (`#[name ..]`,
+/// `#![name ..]`) are left out at any depth, except inside an echo
+/// macro such as `stringify!`, which turns them into text.
 fn collect_string_literal_spans(
     tokens: &TokenStream2,
     skip_attributes: bool,
@@ -220,8 +221,14 @@ fn collect_string_literal_spans(
 ) {
     use proc_macro2::{Delimiter, TokenTree};
     let mut after_pound = false;
+    let mut after_echo_name = false;
+    let mut echo_call = false;
     for tt in tokens.clone() {
         let attribute_group = after_pound;
+        let echo_group = echo_call;
+        echo_call = after_echo_name && matches!(&tt, TokenTree::Punct(p) if p.as_char() == '!');
+        after_echo_name =
+            matches!(&tt, TokenTree::Ident(i) if super::classify::is_echo(&i.to_string()));
         after_pound = matches!(&tt, TokenTree::Punct(p) if p.as_char() == '#')
             || (after_pound && matches!(&tt, TokenTree::Punct(p) if p.as_char() == '!'));
         match tt {
@@ -235,10 +242,11 @@ fn collect_string_literal_spans(
                 }
             }
             TokenTree::Group(g) => {
-                let skipped =
-                    skip_attributes && attribute_group && g.delimiter() == Delimiter::Bracket;
-                if !skipped {
-                    collect_string_literal_spans(&g.stream(), skip_attributes, out);
+                let attribute = attribute_group
+                    && g.delimiter() == Delimiter::Bracket
+                    && matches!(g.stream().into_iter().next(), Some(TokenTree::Ident(_)));
+                if !(skip_attributes && attribute) {
+                    collect_string_literal_spans(&g.stream(), skip_attributes && !echo_group, out);
                 }
             }
             _ => {}

@@ -86,6 +86,11 @@ fn is_explicit(name: &str) -> bool {
     )
 }
 
+/// Whether the macro named `name` turns its tokens into text.
+pub(super) fn is_echo(name: &str) -> bool {
+    matches!(name, "dbg" | "stringify")
+}
+
 /// Classify a macro invocation by its path. Qualified paths
 /// (`std::format!`, `core::dbg!`, `::std::panic!`) are recognized by
 /// matching the last path segment, so the stdlib paths interoperate
@@ -95,7 +100,7 @@ pub(super) fn classify_macro(mac: &syn::Macro) -> MacroFamily {
         return MacroFamily::UserDefined;
     };
     match name.as_str() {
-        "dbg" | "stringify" => MacroFamily::Echo,
+        name if is_echo(name) => MacroFamily::Echo,
         "compile_error" | "cfg" | "line" | "column" | "module_path" => MacroFamily::SkipDiagnostic,
         // The `debug_assert` family classifies like `assert`: debug
         // binaries ship, and a release profile can enable debug

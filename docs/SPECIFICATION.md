@@ -1993,8 +1993,10 @@ position). A macro in a `const` or `static` initializer or a pattern SHALL
 warn with that context's tag. Such a macro may echo its tokens as text, so a
 literal inside a `mask!` or `unmasked!` argument there warns too, as do
 literals in attributes and doc comments in the macro's tokens. In a macro marked
-`#[unmasked_attrs]`, or inside an item so marked, literals in attributes do not
-warn, including in macros called in its tokens.
+`#[unmasked_attrs]`, or inside an item so marked, literals in attribute groups
+(`#[name ...]`, `#![name ...]`) do not warn, including in macros called in its
+tokens, except inside `stringify!` or `dbg!`. The marker trusts every other macro
+in its scope with that attribute text.
 
 §2.3.2.8 — Attribute values SHALL NOT be rewritten. A string literal in an
 attribute that a derive or attribute macro may turn into runtime data SHALL be

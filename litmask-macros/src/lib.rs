@@ -550,7 +550,10 @@ pub fn weak_mask(input: TokenStream) -> TokenStream {
 ///   `thread_local!`), or a macro in a `const`, `static`, or pattern.
 ///   Literals in attributes and doc comments in any macro's tokens count
 ///   too; [`macro@unmasked_attrs`] on the macro, or on an item around
-///   it, exempts them, including in macros called in those tokens.
+///   it, exempts literals in attribute groups (`#[name ...]`), including
+///   in macros called in those tokens, except inside `stringify!` or
+///   `dbg!`. The marker trusts every other macro in its scope with that
+///   attribute text.
 /// - The literal is in an attribute a derive or attribute macro may
 ///   turn into runtime data, such as thiserror's `#[error("...")]` or
 ///   clap's `#[arg(help = "...")]` (`attribute_literal`). Attributes
@@ -627,10 +630,13 @@ pub fn unmasked_derive(_attr: TokenStream, item: TokenStream) -> TokenStream {
 /// type, impl, trait, module, or macro item such as `macro_rules!` or
 /// `thread_local!`, also as a statement in a fn body. Derive-swapping,
 /// literal masking in its body, and the other literals in a macro's
-/// tokens are unaffected. `#[mask_all]` does not look for the marker on
-/// a field or variant, or inside `cfg_attr`. It is matched by the
-/// last segment of its path, so `#[litmask::unmasked_attrs]` works and
-/// an alias made with `use ... as` does not.
+/// tokens are unaffected, and so is attribute text a `stringify!` or
+/// `dbg!` call turns into a string. Every other macro in the item is
+/// trusted with that attribute text. `#[mask_all]` does not look for
+/// the marker on a field or variant, or inside `cfg_attr`. It is
+/// matched by the last segment of its path, so
+/// `#[litmask::unmasked_attrs]` works and an alias made with `use ...
+/// as` does not.
 ///
 /// `#[mask_all]` consumes the marker. Outside a `#[mask_all]` module the
 /// attribute is an identity no-op.

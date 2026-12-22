@@ -303,20 +303,22 @@ impl MaskAllWalker {
     /// rewrite reaches. `syn` sees a macro body as opaque tokens, so
     /// without this its literals would pass through unmasked and unflagged.
     fn record_macro_literals(&mut self, mac: &syn::Macro, reason: SkipReason) {
-        self.record_literals(mac, reason, false);
+        self.record_literals(mac, reason, self.attr_ctx.exempt);
     }
 
     /// Record a skip for each literal in `mac`'s tokens, leaving out
     /// attribute groups with `skip_attributes`, unless `mac` is one
-    /// whose literals the user already chose how to treat.
+    /// whose literals the user already chose how to treat. An echo
+    /// macro turns its attribute groups into text, so none are left out.
     fn record_literals(&mut self, mac: &syn::Macro, reason: SkipReason, skip_attributes: bool) {
+        let family = classify_macro(mac);
         if matches!(
-            classify_macro(mac),
+            family,
             MacroFamily::SkipExplicit | MacroFamily::SkipDiagnostic
         ) {
             return;
         }
-        let spans = if skip_attributes {
+        let spans = if skip_attributes && family != MacroFamily::Echo {
             rewrite::literal_spans_outside_attributes(&mac.tokens)
         } else {
             string_literal_spans(&mac.tokens)
@@ -1195,13 +1197,14 @@ mod tests {
                 quote! { impl T { #[unmasked_attrs] my! { #[doc = "d"] } } },
                 vec![],
             ),
-            // The marker covers attributes in macros called in the body.
+            // The marker covers attributes in macros called in the body,
+            // except in one that turns its tokens into text.
             (
                 quote! {
                     #[unmasked_attrs]
                     macro_rules! m { () => { const S: &str = stringify!(#[doc = "x"]); } }
                 },
-                vec![],
+                vec![UnrecognizedMacro],
             ),
             (
                 quote! {
@@ -1365,7 +1368,7 @@ mod tests {
 
     #[test]
     fn unmasked_attrs_reaches_every_macro_position() {
-        use skip::SkipReason::UnrecognizedMacro;
+        use skip::SkipReason::{ConstInitializer, UnrecognizedMacro};
         let tl = quote! { thread_local! { #[doc = "d"] static C: u8 = 0; } };
         let cases = [
             // Statement position.
@@ -1397,6 +1400,40 @@ mod tests {
             (
                 quote! { extern "C" { my! { #[doc = "d"] } } },
                 vec![UnrecognizedMacro],
+            ),
+            // Only attribute-shaped groups, and never in an echo macro.
+            (
+                quote! { #[unmasked_attrs] pub fn a() { id!(stringify!(#[doc = "x"])); } },
+                vec![UnrecognizedMacro],
+            ),
+            (
+                quote! { #[unmasked_attrs] pub fn b() { tag!(#["x"]); } },
+                vec![UnrecognizedMacro],
+            ),
+            (
+                quote! { #[unmasked_attrs] pub fn c() { tag!(#!["x"]); } },
+                vec![UnrecognizedMacro],
+            ),
+            // Const and static positions honor it too.
+            (
+                quote! { #[unmasked_attrs] pub const fn d() { my! { #[doc = "d"] } } },
+                vec![],
+            ),
+            (
+                quote! { pub const fn e() { #[unmasked_attrs] my! { #[doc = "d"] } } },
+                vec![],
+            ),
+            (
+                quote! { pub static S: () = { #[unmasked_attrs] my! { #[doc = "d"] } }; },
+                vec![],
+            ),
+            (
+                quote! { pub const fn e() { my! { #[doc = "d"] } } },
+                vec![ConstInitializer],
+            ),
+            (
+                quote! { #[unmasked_attrs] pub const S: &str = stringify!(#[doc = "x"]); },
+                vec![ConstInitializer],
             ),
             // Nested macro calls in a marked item, which keep their docs.
             (
