@@ -88,10 +88,10 @@ pub(super) enum TemplateParse {
     /// string literal (e.g. `format!(concat!(...), ...)` or
     /// `assert!(cond, my_err)`). Warned per §2.3.2.2–§2.3.2.4.
     NonLiteral,
-    /// Empty body (`panic!()`), too few args, or a malformed body. No
-    /// literal the walker could have masked; left untouched with no
-    /// warning so rustc surfaces any genuine error from the original
-    /// invocation.
+    /// Empty body (`panic!()`), too few args, or a malformed body
+    /// without a string literal. Nothing the walker could have masked;
+    /// left untouched with no warning so rustc surfaces any genuine
+    /// error from the original invocation.
     Absent,
 }
 
@@ -136,11 +136,17 @@ pub(super) fn classify_template(tokens: &TokenStream2, head_arity: usize) -> Tem
             args,
         }))
     };
-    // A parse error means too few head args or a malformed body:
-    // benign, leave it untouched (rustc reports any real error).
-    parser
-        .parse2(tokens.clone())
-        .unwrap_or(TemplateParse::Absent)
+    // A parse error means too few head args, a malformed body, or a
+    // body this parse does not model, such as the 2015/2018-edition
+    // `panic!("s".to_string())`. With a string literal in it, the
+    // literal would pass through unmasked, so it is a skip.
+    parser.parse2(tokens.clone()).unwrap_or_else(|_| {
+        if string_literal_spans(tokens).is_empty() {
+            TemplateParse::Absent
+        } else {
+            TemplateParse::NonLiteral
+        }
+    })
 }
 
 fn mixed_site_s() -> syn::Ident {

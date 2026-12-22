@@ -294,10 +294,11 @@ impl MaskAllWalker {
     ///   `NonLiteralTemplate` skip so the macro warns in non-strict
     ///   mode and hard-errors under `#[mask_all(strict)]`
     ///   (§2.3.2.2–§2.3.2.4, §2.3.3.1).
-    /// - `Absent`: empty body, too few args, or a malformed body —
-    ///   nothing the walker could have masked, left untouched with no
-    ///   warning so rustc surfaces any genuine error from the
-    ///   original invocation.
+    /// - `Absent`: empty body, too few args, or a malformed body
+    ///   without a string literal — nothing the walker could have
+    ///   masked, left untouched with no warning so rustc surfaces any
+    ///   genuine error from the original invocation. A body that does
+    ///   not parse but holds a string literal is `NonLiteral`.
     fn rewrite_or_warn(
         &mut self,
         em: &syn::ExprMacro,
@@ -802,6 +803,22 @@ mod tests {
             false,
         );
         assert!(out.contains("assertion failed"), "{out}");
+    }
+
+    #[test]
+    fn unparsable_templates_with_literals_record_a_skip() {
+        // Editions 2015/2018 accept a non-format message expression.
+        use skip::SkipReason::NonLiteralTemplate;
+        assert_eq!(
+            skip_reasons(&quote! {
+                fn f(c: bool) {
+                    panic!("s".to_string());
+                    assert!(c, "t".to_owned());
+                }
+            }),
+            [NonLiteralTemplate, NonLiteralTemplate]
+        );
+        assert_eq!(skip_reasons(&quote! { fn f() { panic!(); } }), []);
     }
 
     #[test]
