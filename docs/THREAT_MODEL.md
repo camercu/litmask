@@ -157,6 +157,16 @@ if let Err(e) = litmask::init!(litmask::EnvVarProvider::default()) {
 the binary). Operators interpret the codes via standard sysexits.h
 documentation.
 
+## Library metadata
+
+A Rust library ships crate metadata in its `.rlib`, `.rmeta`, or `dylib`:
+every item name, field name, and attribute, `#[serde(rename = "...")]`
+text included. The masking derives keep those names out of the runtime
+data of a final binary, not out of the metadata of the library that
+defines them. Masked literal values are absent from every output.
+`litmask/tests/library_output_scrub.rs` checks both claims. Ship a
+library as source or rlib only to parties who may see its item names.
+
 ## Error variant strings
 
 Auto-derived `Debug` impls produce short variant name strings
