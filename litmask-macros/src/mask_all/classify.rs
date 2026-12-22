@@ -64,13 +64,26 @@ pub(super) enum MacroFamily {
 }
 
 /// Whether `name` is a macro through which the user has already chosen
-/// how to treat its literals: litmask's own masking macros (every
-/// `mask_*` one masks its literal arguments), `unmasked!`, and
-/// `weak_mask!`. `mask_format!` is matched before this, so its argument
-/// expressions are walked. Matching is by name, so another crate's
-/// `mask_*` macro is trusted too.
+/// how to treat its literals: litmask's own masking macros (each masks
+/// its literal arguments), `unmasked!`, and `weak_mask!`. `mask_format!`
+/// is matched before this, so its argument expressions are walked. A
+/// new litmask macro missing here fails closed: strict rejects it. The
+/// match is by name, so another crate's macro of the same name is
+/// trusted too.
 fn is_explicit(name: &str) -> bool {
-    matches!(name, "mask" | "unmasked" | "weak_mask") || name.starts_with("mask_")
+    matches!(
+        name,
+        "mask"
+            | "mask_concat"
+            | "mask_env"
+            | "mask_file"
+            | "mask_include_bytes"
+            | "mask_include_str"
+            | "mask_option_env"
+            | "mask_stack"
+            | "unmasked"
+            | "weak_mask"
+    )
 }
 
 /// Classify a macro invocation by its path. Qualified paths
@@ -177,6 +190,15 @@ mod tests {
                 "{name}"
             );
         }
+    }
+
+    #[test]
+    fn other_mask_prefixed_macros_are_not_trusted() {
+        // A user's redaction helper may pass its literal through as is.
+        assert_eq!(
+            classify_macro(&mac(quote! { mask_email!("x") })),
+            MacroFamily::UserDefined
+        );
     }
 
     #[test]
