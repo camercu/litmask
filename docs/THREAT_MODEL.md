@@ -179,6 +179,14 @@ string it embeds, would carry that literal into the binary unmasked.
 re-emits the item as code, as `#[tokio::main]` does, leaves `mask!` in
 place.
 
+Such a macro also receives the item's other attributes. `#[mask_all]` does
+not flag literals in attributes rustc consumes at compile time, such as
+`#[deprecated(note = "...")]`, and a macro could copy those out too.
+
+An attribute macro written above `#[mask_all]` on the module runs first and
+receives the module before any literal is masked. Write `#[mask_all]` as the
+module's first attribute.
+
 ## Error variant strings
 
 Auto-derived `Debug` impls produce short variant name strings
