@@ -1039,6 +1039,21 @@ mod tests {
                 },
                 vec![UnrecognizedMacro],
             ),
+            // A macro called inside the body may do the same.
+            (
+                quote! {
+                    macro_rules! m { () => { const S: &str = stringify!(#[doc = "x"]); } }
+                },
+                vec![UnrecognizedMacro],
+            ),
+            (
+                quote! { thread_local! { static A: &str = stringify!(#[cfg(feature = "x")]); } },
+                vec![UnrecognizedMacro],
+            ),
+            (
+                quote! { macro_rules! m { () => { leaky! { #[doc = "x"] } } } },
+                vec![UnrecognizedMacro],
+            ),
             // A user macro may reinterpret an attribute's literal.
             (quote! { leaky! { #[doc = "d"] } }, vec![UnrecognizedMacro]),
             (

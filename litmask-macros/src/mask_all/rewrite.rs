@@ -215,7 +215,9 @@ pub(super) fn literal_spans_outside(
 
 /// Every string-shaped literal token, `mask!` arguments included: a
 /// macro the walker does not evaluate may echo its tokens as text.
-/// Literals in an attribute group `inert` covers are left out.
+/// Literals in an attribute group `inert` covers are left out, except
+/// inside a macro call (`name!(..)`): that macro may turn any of its
+/// tokens into text.
 fn collect_string_literal_spans(
     tokens: &TokenStream2,
     inert: InertAttrs,
@@ -223,8 +225,13 @@ fn collect_string_literal_spans(
 ) {
     use proc_macro2::{Delimiter, TokenTree};
     let mut after_pound = false;
+    let mut after_bang_call = false;
+    let mut prev_ident = false;
     for tt in tokens.clone() {
         let attribute_group = after_pound;
+        let macro_call = after_bang_call;
+        after_bang_call = prev_ident && matches!(&tt, TokenTree::Punct(p) if p.as_char() == '!');
+        prev_ident = matches!(&tt, TokenTree::Ident(_));
         after_pound = matches!(&tt, TokenTree::Punct(p) if p.as_char() == '#')
             || (after_pound && matches!(&tt, TokenTree::Punct(p) if p.as_char() == '!'));
         match tt {
@@ -243,7 +250,8 @@ fn collect_string_literal_spans(
                     && syn::parse2::<syn::Meta>(g.stream())
                         .is_ok_and(|meta| inert.covers(meta.path()));
                 if !skipped {
-                    collect_string_literal_spans(&g.stream(), inert, out);
+                    let inner = if macro_call { InertAttrs::None } else { inert };
+                    collect_string_literal_spans(&g.stream(), inner, out);
                 }
             }
             _ => {}
