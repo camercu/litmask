@@ -236,6 +236,24 @@ struct MaskAllWalker {
 }
 
 impl MaskAllWalker {
+    fn take_context_depths(&mut self) -> [usize; 4] {
+        [
+            std::mem::take(&mut self.const_depth),
+            std::mem::take(&mut self.static_depth),
+            std::mem::take(&mut self.pattern_depth),
+            std::mem::take(&mut self.operand_depth),
+        ]
+    }
+
+    fn restore_context_depths(&mut self, depths: [usize; 4]) {
+        [
+            self.const_depth,
+            self.static_depth,
+            self.pattern_depth,
+            self.operand_depth,
+        ] = depths;
+    }
+
     /// A walker for one module's items under the module's context.
     fn for_module(run: Run, attr_ctx: AttrContext) -> Self {
         Self {
@@ -472,7 +490,11 @@ impl VisitMut for MaskAllWalker {
         ctx.exempt |= marked || self.attr_ctx.exempt;
         ctx.docs_reach_runtime |= self.attr_ctx.docs_reach_runtime;
         let outer = std::mem::replace(&mut self.attr_ctx, ctx);
+        // An item is its own evaluation context: a fn nested in a
+        // `const fn` body or a `const` initializer runs at runtime.
+        let depths = self.take_context_depths();
         visit_mut::visit_item_mut(self, item);
+        self.restore_context_depths(depths);
         self.attr_ctx = outer;
     }
 
@@ -957,6 +979,25 @@ mod tests {
             }),
             [ConstInitializer, ConstInitializer, ConstInitializer]
         );
+    }
+
+    #[test]
+    fn items_nested_in_const_contexts_are_masked() {
+        let body = quote! {
+            pub const fn f() -> u8 {
+                fn g() { let _ = "in const fn"; }
+                struct T;
+                impl T { fn h() { let _ = "in impl"; } }
+                0
+            }
+            const C: () = { fn i() { let _ = "in const"; } };
+            static S: () = { fn j() { let _ = "in static"; } };
+        };
+        assert_eq!(skip_reasons(&body), []);
+        let out = process(&body, false);
+        for lit in ["in const fn", "in impl", "in const", "in static"] {
+            assert!(out.contains(&format!("mask ! (\"{lit}\")")), "{lit}: {out}");
+        }
     }
 
     #[test]

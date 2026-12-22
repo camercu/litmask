@@ -725,6 +725,14 @@ mod macro_operands {
             panic!("{} {}", note(), "panic");
         }
     }
+
+    /// The nested fn runs at runtime, so its literal is masked.
+    pub const fn nested_in_const_fn() -> fn() -> String {
+        fn inner() -> String {
+            "nested".to_owned()
+        }
+        inner
+    }
 }
 
 /// `assert!` evaluates its message arguments only when the assertion
@@ -767,4 +775,10 @@ fn macro_operands_keep_their_behavior_once_masked() {
 fn bare_assert_with_a_literal_keeps_its_panic_message() {
     let msg = common::assert_panic_msg(|| macro_operands::bare_assert("forbidden"));
     assert_eq!(msg, r#"assertion failed: v != "forbidden""#);
+}
+
+/// A fn nested in a `const fn` is a runtime context: strict accepts it.
+#[test]
+fn fn_nested_in_const_fn_is_masked() {
+    assert_eq!(macro_operands::nested_in_const_fn()(), "nested");
 }
