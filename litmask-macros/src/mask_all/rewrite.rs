@@ -28,13 +28,8 @@ pub(super) fn build_rewrite(
         args,
     } = head_and_rest;
     let template_and_args = quote! { #template #(, #args)* };
-    let macro_name = &em
-        .mac
-        .path
-        .segments
-        .last()
-        .expect("classified path has a last segment")
-        .ident;
+    // The path as written: `::core::panic!` must stay core's.
+    let macro_path = &em.mac.path;
     match shape {
         RewriteShape::Replace => syn::parse_quote! {
             ::litmask::mask_format!(#template_and_args)
@@ -43,7 +38,7 @@ pub(super) fn build_rewrite(
         // still evaluates it lazily (an assert only on failure) and
         // after its head (the `write!` writer).
         RewriteShape::Wrap => syn::parse_quote! {
-            #macro_name!(#(#heads,)* "{}", ::litmask::mask_format!(#template_and_args))
+            #macro_path!(#(#heads,)* "{}", ::litmask::mask_format!(#template_and_args))
         },
     }
 }

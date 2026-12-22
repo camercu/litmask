@@ -91,14 +91,26 @@ pub(super) fn is_echo(name: &str) -> bool {
     matches!(name, "dbg" | "stringify")
 }
 
-/// Classify a macro invocation by its path. Qualified paths
-/// (`std::format!`, `core::dbg!`, `::std::panic!`) are recognized by
-/// matching the last path segment, so the stdlib paths interoperate
-/// the same as their unqualified forms.
+/// Classify a macro invocation by its path. A path through `std`,
+/// `core`, `alloc`, or `litmask` (`std::format!`, `::core::panic!`) is
+/// matched by its last segment, like the unqualified form; any other
+/// qualified path is a user macro. A bare name is trusted as written.
 pub(super) fn classify_macro(mac: &syn::Macro) -> MacroFamily {
     let Some(name) = macro_last_segment(mac) else {
         return MacroFamily::UserDefined;
     };
+    // A qualified path names one of the macros below only from a crate
+    // that defines them: `crate::mask!` is a user macro.
+    if mac.path.segments.len() > 1
+        && !mac.path.segments.first().is_some_and(|seg| {
+            matches!(
+                super::names::name(&seg.ident).as_str(),
+                "std" | "core" | "alloc" | "litmask"
+            )
+        })
+    {
+        return MacroFamily::UserDefined;
+    }
     match name.as_str() {
         name if is_echo(name) => MacroFamily::Echo,
         "compile_error" | "cfg" | "line" | "column" | "module_path" => MacroFamily::SkipDiagnostic,

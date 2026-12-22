@@ -1516,6 +1516,27 @@ mod tests {
     }
 
     #[test]
+    fn qualified_macro_paths_are_kept_and_checked() {
+        use skip::SkipReason::UnrecognizedMacro;
+        let out = process(&quote! { pub fn f() { ::core::panic!("x {}", 1); } }, true);
+        assert!(out.contains(":: core :: panic !"), "path kept: {out}");
+        let out = process(&quote! { pub fn f() { defmt::println!("x {}", 1); } }, true);
+        assert!(!out.contains("mask_format"), "user macro left alone: {out}");
+        // A path outside std, core, alloc, and litmask names a user macro.
+        assert_eq!(
+            skip_reasons(&quote! {
+                pub fn g() {
+                    let _ = crate::mask!("a");
+                    let _ = crate::line!("b");
+                    let _ = ::litmask::mask!("c");
+                    let _ = std::line!();
+                }
+            }),
+            [UnrecognizedMacro, UnrecognizedMacro]
+        );
+    }
+
+    #[test]
     fn module_attributes_are_checked() {
         use skip::SkipReason::AttributeLiteral;
         let cases = [
