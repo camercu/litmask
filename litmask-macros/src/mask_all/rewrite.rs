@@ -212,25 +212,30 @@ pub(super) fn literal_spans_outside_attributes(tokens: &TokenStream2) -> Vec<pro
 /// Every string-shaped literal token, `mask!` arguments included: a
 /// macro the walker does not evaluate may echo its tokens as text.
 /// With `skip_attributes`, literals in attribute groups (`#[name ..]`,
-/// `#![name ..]`) are left out at any depth, except inside an echo
-/// macro such as `stringify!`, which turns them into text.
+/// `#![name ..]`) are left out at any depth, except inside a macro that
+/// writes its tokens as text, such as `stringify!` or `assert!`.
 fn collect_string_literal_spans(
     tokens: &TokenStream2,
     skip_attributes: bool,
     out: &mut Vec<proc_macro2::Span>,
 ) {
     use proc_macro2::{Delimiter, TokenTree};
+    use syn::ext::IdentExt as _;
+    let is_bang = |tt: &TokenTree| matches!(tt, TokenTree::Punct(p) if p.as_char() == '!');
     let mut after_pound = false;
+    let mut after_hash = false;
     let mut after_echo_name = false;
     let mut echo_call = false;
     for tt in tokens.clone() {
         let attribute_group = after_pound;
         let echo_group = echo_call;
-        echo_call = after_echo_name && matches!(&tt, TokenTree::Punct(p) if p.as_char() == '!');
-        after_echo_name =
-            matches!(&tt, TokenTree::Ident(i) if super::classify::is_echo(&i.to_string()));
-        after_pound = matches!(&tt, TokenTree::Punct(p) if p.as_char() == '#')
-            || (after_pound && matches!(&tt, TokenTree::Punct(p) if p.as_char() == '!'));
+        echo_call = after_echo_name && is_bang(&tt);
+        after_echo_name = matches!(&tt, TokenTree::Ident(i)
+            if super::classify::writes_tokens_as_text(&i.unraw().to_string()));
+        // `#[` or `#![`, not `#!![`.
+        let prev_hash = after_hash;
+        after_hash = matches!(&tt, TokenTree::Punct(p) if p.as_char() == '#');
+        after_pound = after_hash || (prev_hash && is_bang(&tt));
         match tt {
             TokenTree::Literal(lit) => {
                 let span = lit.span();

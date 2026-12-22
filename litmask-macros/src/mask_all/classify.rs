@@ -135,8 +135,23 @@ pub(super) fn classify_macro(mac: &syn::Macro) -> MacroFamily {
     }
 }
 
+/// The macro's name without a raw-identifier prefix: `r#stringify!`
+/// is `stringify!`.
 fn macro_last_segment(mac: &syn::Macro) -> Option<String> {
-    Some(mac.path.segments.last()?.ident.to_string())
+    use syn::ext::IdentExt as _;
+    Some(mac.path.segments.last()?.ident.unraw().to_string())
+}
+
+/// Whether the macro named `name` (unraw) writes any of its tokens,
+/// attributes included, into a string: the echo macros, and the
+/// asserts, which put their condition's source in the panic message.
+pub(super) fn writes_tokens_as_text(name: &str) -> bool {
+    is_echo(name) || matches!(name, "assert" | "debug_assert")
+}
+
+/// [`writes_tokens_as_text`] for an invocation.
+pub(super) fn macro_writes_tokens_as_text(mac: &syn::Macro) -> bool {
+    macro_last_segment(mac).is_some_and(|name| writes_tokens_as_text(&name))
 }
 
 /// Count top-level comma-separated arguments in a macro body.

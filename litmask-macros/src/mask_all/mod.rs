@@ -308,8 +308,8 @@ impl MaskAllWalker {
 
     /// Record a skip for each literal in `mac`'s tokens, leaving out
     /// attribute groups with `skip_attributes`, unless `mac` is one
-    /// whose literals the user already chose how to treat. An echo
-    /// macro turns its attribute groups into text, so none are left out.
+    /// whose literals the user already chose how to treat. None are left
+    /// out of a macro that writes its tokens as text, such as `assert!`.
     fn record_literals(&mut self, mac: &syn::Macro, reason: SkipReason, skip_attributes: bool) {
         let family = classify_macro(mac);
         if matches!(
@@ -318,7 +318,7 @@ impl MaskAllWalker {
         ) {
             return;
         }
-        let spans = if skip_attributes && family != MacroFamily::Echo {
+        let spans = if skip_attributes && !classify::macro_writes_tokens_as_text(mac) {
             rewrite::literal_spans_outside_attributes(&mac.tokens)
         } else {
             string_literal_spans(&mac.tokens)
@@ -1434,6 +1434,34 @@ mod tests {
             (
                 quote! { #[unmasked_attrs] pub const S: &str = stringify!(#[doc = "x"]); },
                 vec![ConstInitializer],
+            ),
+            // `assert!` writes its condition's source, attributes
+            // included, into its panic message.
+            (
+                quote! { #[unmasked_attrs] pub const fn f() { assert!(#[allow(reason = "x")] true); } },
+                vec![ConstInitializer],
+            ),
+            (
+                quote! { pub const fn g() { #[unmasked_attrs] debug_assert!(#[allow(reason = "x")] true); } },
+                vec![ConstInitializer],
+            ),
+            (
+                quote! { #[unmasked_attrs] pub fn h() { id!(assert!(#[allow(reason = "x")] true)); } },
+                vec![UnrecognizedMacro],
+            ),
+            // Raw identifiers name the same macros.
+            (
+                quote! { #[unmasked_attrs] pub fn i() { id!(r#stringify!(#[doc = "x"])); } },
+                vec![UnrecognizedMacro],
+            ),
+            (
+                quote! { #[unmasked_attrs] pub const S: &str = r#stringify!(#[doc = "x"]); },
+                vec![ConstInitializer],
+            ),
+            // `#!!` does not start an attribute.
+            (
+                quote! { #[unmasked_attrs] pub fn j() { tag!(#!![x = "s"]); } },
+                vec![UnrecognizedMacro],
             ),
             // Nested macro calls in a marked item, which keep their docs.
             (

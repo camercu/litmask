@@ -1995,8 +1995,10 @@ literal inside a `mask!` or `unmasked!` argument there warns too, as do
 literals in attributes and doc comments in the macro's tokens. In a macro marked
 `#[unmasked_attrs]`, or inside an item so marked, literals in attribute groups
 (`#[name ...]`, `#![name ...]`) do not warn, including in macros called in its
-tokens, except inside `stringify!` or `dbg!`. The marker trusts every other macro
-in its scope with that attribute text.
+tokens, except inside a call written as `stringify!`, `dbg!`, `assert!`, or
+`debug_assert!`, which put their tokens' source in a string. The marker trusts
+every other macro in its scope with that attribute text, an alias of one of those
+four or a macro passed in as `$m` included.
 
 §2.3.2.8 — Attribute values SHALL NOT be rewritten. A string literal in an
 attribute that a derive or attribute macro may turn into runtime data SHALL be
