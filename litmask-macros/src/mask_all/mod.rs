@@ -1274,6 +1274,36 @@ mod tests {
                 vec![AttributeLiteral],
             ),
             (quote! { #[inline] #[doc = "d"] pub fn f() {} }, vec![]),
+            // Attribute macros known not to read docs.
+            (
+                quote! { #[tokio::main] #[doc = "d"] pub async fn f() {} },
+                vec![],
+            ),
+            (
+                quote! { #[tokio::test] #[doc = "d"] async fn f() {} },
+                vec![],
+            ),
+            (
+                quote! { #[async_trait] impl T for U { #[doc = "d"] fn f() {} } },
+                vec![],
+            ),
+            (
+                quote! { #[tracing::instrument] #[doc = "d"] fn f() {} },
+                vec![],
+            ),
+            (
+                quote! { #[instrument(skip(a))] #[doc = "d"] fn f() {} },
+                vec![],
+            ),
+            // Their literals are still checked.
+            (
+                quote! { #[tracing::instrument(name = "n")] #[doc = "d"] fn f() {} },
+                vec![AttributeLiteral],
+            ),
+            (
+                quote! { #[other::main] #[doc = "d"] fn f() {} },
+                vec![AttributeLiteral],
+            ),
             // The macro receives the item nested in the function too.
             (
                 quote! { #[pyfunction] pub fn f() { #[doc = "d"] fn g() {} } },

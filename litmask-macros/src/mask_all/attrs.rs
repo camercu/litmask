@@ -60,7 +60,7 @@ impl AttrContext {
         }
         if metas
             .iter()
-            .any(|meta| kind(meta.path()) == AttrKind::Runtime)
+            .any(|meta| kind(meta.path()) == AttrKind::Runtime && !is_doc_blind_macro(meta.path()))
         {
             self.docs_reach_runtime = true;
         }
@@ -93,6 +93,28 @@ impl AttrContext {
 
 /// Derives known not to read doc comments: the standard library's,
 /// serde's, and litmask's.
+/// Attribute macros known not to turn doc comments into runtime data,
+/// matched by their written path. Literals in their arguments are still
+/// checked: `tracing::instrument(name = "..")` embeds its name.
+const DOC_BLIND_ATTRIBUTE_MACROS: &[&str] = &[
+    "async_trait",
+    "async_trait::async_trait",
+    "instrument",
+    "tokio::main",
+    "tokio::test",
+    "tracing::instrument",
+];
+
+fn is_doc_blind_macro(path: &Path) -> bool {
+    let written = path
+        .segments
+        .iter()
+        .map(|seg| seg.ident.to_string())
+        .collect::<Vec<_>>()
+        .join("::");
+    DOC_BLIND_ATTRIBUTE_MACROS.contains(&written.as_str())
+}
+
 const DOC_BLIND_DERIVES: &[&str] = &[
     "Debug",
     "Clone",

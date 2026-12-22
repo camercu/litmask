@@ -556,7 +556,8 @@ pub fn weak_mask(input: TokenStream) -> TokenStream {
 ///   an item, or inside an item (a module included), with a derive outside
 ///   the standard library, serde, and litmask (clap's `Parser` reads
 ///   doc comments as help text) or an attribute macro (pyo3's
-///   `#[pyfunction]`). A `#[serde(...)]` attribute counts only where
+///   `#[pyfunction]`). `tokio::main`, `tokio::test`, `async_trait`, and
+///   `tracing::instrument` are known not to read doc comments. A `#[serde(...)]` attribute counts only where
 ///   the type's serde derives are not litmask's masking ones.
 ///   [`macro@unmasked_attrs`] on an item exempts it and everything
 ///   inside it; `#[unmasked_derive]` on a type exempts it too.
@@ -616,7 +617,11 @@ pub fn unmasked_derive(_attr: TokenStream, item: TokenStream) -> TokenStream {
 /// may read (an error under `#[mask_all(strict)]`). Annotate the item
 /// with `#[unmasked_attrs]` to keep that text as written. It applies to
 /// any item: a function, type, impl, trait, or module. Derive-swapping
-/// and literal masking in its body are unaffected.
+/// and literal masking in its body are unaffected. Write the marker
+/// directly on an item: `#[mask_all]` does not look for it on a field,
+/// variant, or statement, or inside `cfg_attr`. It is matched by the
+/// last segment of its path, so `#[litmask::unmasked_attrs]` works and
+/// an alias made with `use ... as` does not.
 ///
 /// `#[mask_all]` consumes the marker. Outside a `#[mask_all]` module the
 /// attribute is an identity no-op.
