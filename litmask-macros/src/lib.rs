@@ -552,7 +552,7 @@ pub fn weak_mask(input: TokenStream) -> TokenStream {
 ///   clap's `#[arg(help = "...")]` (`attribute_literal`). Attributes
 ///   rustc consumes at compile time (`cfg`, `allow`, `must_use`,
 ///   `deprecated`, `repr`, ...) are exempt. A doc comment counts only on
-///   an item, or inside a type, impl, or trait, with a derive outside
+///   an item, or inside an item (a module included), with a derive outside
 ///   the standard library, serde, and litmask (clap's `Parser` reads
 ///   doc comments as help text) or an attribute macro (pyo3's
 ///   `#[pyfunction]`). A `#[serde(...)]` attribute counts only where

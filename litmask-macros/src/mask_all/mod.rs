@@ -130,17 +130,20 @@ struct Run {
 /// order. `inherited`: the attribute context of the item `m` is, or
 /// the default for the module `#[mask_all]` is applied to.
 ///
-/// A module without content cannot reach this point, since rustc
-/// rejects `mod foo;` in proc-macro input.
+/// The module's own attributes are checked here. A module without
+/// content cannot reach this point, since rustc rejects `mod foo;` in
+/// proc-macro input.
 fn process_module(m: &mut syn::ItemMod, run: Run, inherited: AttrContext) -> Vec<SkipRecord> {
-    let ctx = AttrContext {
-        exempt: inherited.exempt,
-        ..AttrContext::default()
-    };
+    let mut ctx = inherited;
+    ctx.exempt |= attrs::take_marker(&mut m.attrs, attrs::ATTRS_OPT_OUT);
+    let ctx = ctx.with_item_attrs(&m.attrs);
     let Some((_, items)) = m.content.as_mut() else {
         return Vec::new();
     };
     let mut walker = MaskAllWalker::for_module(run, ctx);
+    for attr in &mut m.attrs {
+        walker.visit_attribute_mut(attr);
+    }
     for item in items.iter_mut() {
         walker.visit_item_mut(item);
     }
@@ -450,7 +453,9 @@ impl VisitMut for MaskAllWalker {
             _ => None,
         };
         // The attribute context covers the item's own attributes and
-        // those inside it. Only the exemption carries into a nested item.
+        // those inside it. A nested item keeps the exemption, and the
+        // doc rule: an attribute macro receives every item inside the
+        // one it is on.
         let mut ctx = type_attrs.map_or(AttrContext::default(), |attrs| {
             let opted_out = derives::swap_item_derives(attrs, serde_enabled);
             if !opted_out {
@@ -465,6 +470,7 @@ impl VisitMut for MaskAllWalker {
             ctx = ctx.with_item_attrs(attrs);
         }
         ctx.exempt |= marked || self.attr_ctx.exempt;
+        ctx.docs_reach_runtime |= self.attr_ctx.docs_reach_runtime;
         let outer = std::mem::replace(&mut self.attr_ctx, ctx);
         visit_mut::visit_item_mut(self, item);
         self.attr_ctx = outer;
@@ -1135,14 +1141,64 @@ mod tests {
                 vec![AttributeLiteral],
             ),
             (quote! { #[inline] #[doc = "d"] pub fn f() {} }, vec![]),
-            // An item nested in a function does not inherit its docs rule.
+            // The macro receives the item nested in the function too.
             (
                 quote! { #[pyfunction] pub fn f() { #[doc = "d"] fn g() {} } },
-                vec![],
+                vec![AttributeLiteral],
             ),
+            (quote! { pub fn f() { #[doc = "d"] fn g() {} } }, vec![]),
         ];
         for (body, want) in cases {
             assert_eq!(skip_reasons(&body), want, "{body}");
+        }
+    }
+
+    #[test]
+    fn module_attributes_are_checked() {
+        use skip::SkipReason::AttributeLiteral;
+        let cases = [
+            (
+                quote! { #[attr_macro("x")] mod a {} },
+                vec![AttributeLiteral],
+            ),
+            (
+                quote! { #[doc_reader] #[doc = "d"] mod b {} },
+                vec![AttributeLiteral],
+            ),
+            // An attribute macro on a module receives its items too.
+            (
+                quote! { #[pymodule] mod c { #[doc = "d"] pub fn f() {} } },
+                vec![AttributeLiteral],
+            ),
+            (
+                quote! { #[doc = "d"] mod d { #[doc = "d"] pub fn f() {} } },
+                vec![],
+            ),
+            (
+                quote! { pub fn g() { #[x("s")] mod e {} } },
+                vec![AttributeLiteral],
+            ),
+            (quote! { #[unmasked_attrs] #[x("s")] mod f {} }, vec![]),
+        ];
+        for (body, want) in cases {
+            assert_eq!(skip_reasons(&body), want, "{body}");
+        }
+        // The module `#[mask_all]` is applied to.
+        for (module, want) in [
+            (
+                quote! { #[pymodule] #[doc = "d"] mod m {} },
+                vec![AttributeLiteral],
+            ),
+            (
+                quote! { #[unmasked_attrs] #[x("s")] mod m { #[x("s")] fn f() {} } },
+                vec![],
+            ),
+        ] {
+            let mut module: syn::ItemMod = syn::parse2(module).unwrap();
+            let skips = process_module(&mut module, Run::default(), AttrContext::default());
+            let got: Vec<_> = skips.into_iter().map(SkipRecord::reason).collect();
+            assert_eq!(got, want);
+            assert!(!quote!(#module).to_string().contains("unmasked_attrs"));
         }
     }
 
