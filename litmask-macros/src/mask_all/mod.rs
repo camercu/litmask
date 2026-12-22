@@ -1505,6 +1505,14 @@ mod tests {
             }),
             []
         );
+        // A raw keyword is an ordinary name a macro may be bound to.
+        assert_eq!(
+            skip_reasons(&quote! {
+                #[r#unsafe("x")] pub fn j() {}
+                #[unsafe(export_name = "x")] pub fn k() {}
+            }),
+            [skip::SkipReason::AttributeLiteral]
+        );
     }
 
     #[test]

@@ -5,9 +5,71 @@
 
 use syn::ext::IdentExt as _;
 
-/// The name `ident` denotes: its text without a `r#` prefix.
+/// The name `ident` denotes: its text without a `r#` prefix. A raw
+/// keyword keeps the prefix: `unsafe(..)` is keyword syntax, while
+/// `r#unsafe` is an ordinary name a macro may be bound to.
 pub(super) fn name(ident: &proc_macro2::Ident) -> String {
-    ident.unraw().to_string()
+    let unraw = ident.unraw().to_string();
+    if *ident != unraw && is_keyword(&unraw) {
+        ident.to_string()
+    } else {
+        unraw
+    }
+}
+
+/// Rust's strict and reserved keywords that a raw identifier may spell.
+fn is_keyword(word: &str) -> bool {
+    matches!(
+        word,
+        "abstract"
+            | "as"
+            | "async"
+            | "await"
+            | "become"
+            | "box"
+            | "break"
+            | "const"
+            | "continue"
+            | "do"
+            | "dyn"
+            | "else"
+            | "enum"
+            | "extern"
+            | "false"
+            | "final"
+            | "fn"
+            | "for"
+            | "gen"
+            | "if"
+            | "impl"
+            | "in"
+            | "let"
+            | "loop"
+            | "macro"
+            | "match"
+            | "mod"
+            | "move"
+            | "mut"
+            | "override"
+            | "priv"
+            | "pub"
+            | "ref"
+            | "return"
+            | "static"
+            | "struct"
+            | "trait"
+            | "true"
+            | "try"
+            | "type"
+            | "typeof"
+            | "unsafe"
+            | "unsized"
+            | "use"
+            | "virtual"
+            | "where"
+            | "while"
+            | "yield"
+    )
 }
 
 /// Whether `path` is the single name `wanted`.
