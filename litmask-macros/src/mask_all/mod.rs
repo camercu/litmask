@@ -12,8 +12,9 @@
 //! - Inside attribute arguments: skip implicitly — `VisitMut` walks
 //!   attribute meta items as token streams, not expressions, so they
 //!   never reach the rewrite path.
-//! - Inside `mask!` / `mask_format!` / `unmasked!` / `weak_mask!`: skip;
-//!   the user has already made an explicit choice.
+//! - Inside `mask!` / `unmasked!` / `weak_mask!`: skip; the user has
+//!   already made an explicit choice. `mask_format!` arguments are
+//!   walked like `format!`'s.
 //! - Inside `dbg!` / `stringify!`: skip with a warning; they emit the
 //!   literal's source text, which masking cannot hide.
 //! - Inside a recognized macro's writer, assert operands, or format
@@ -143,7 +144,7 @@ fn process_module(m: &mut syn::ItemMod, strict: bool) {
 #[allow(clippy::struct_field_names)]
 #[derive(Default)]
 struct MaskAllWalker {
-    /// Depth inside a `SkipExplicit` (`mask!` / `mask_format!` /
+    /// Depth inside a `SkipExplicit` (`mask!` /
     /// `unmasked!` / `weak_mask!`) or `SkipDiagnostic`
     /// (`compile_error!` / `cfg!` / `line!` / `column!` /
     /// `module_path!`) macro. Children inside these
@@ -771,6 +772,16 @@ mod tests {
         for (body, want) in cases {
             assert_eq!(skip_reasons(&body), want, "{body}");
         }
+    }
+
+    #[test]
+    fn mask_format_arguments_are_walked() {
+        let out = process(
+            &quote! { fn f(b: bool) -> String { mask_format!("{}", if b { "s" } else { "t" }) } },
+            false,
+        );
+        assert!(out.contains(r#"mask ! ("s")"#), "{out}");
+        assert!(out.contains(r#"mask ! ("t")"#), "{out}");
     }
 
     #[test]

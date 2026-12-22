@@ -15,13 +15,14 @@ use proc_macro2::TokenStream as TokenStream2;
 /// the custom-message form).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum MacroFamily {
-    /// `mask!`, `mask_format!`, `unmasked!`, `weak_mask!` — explicit user
+    /// `mask!`, `unmasked!`, `weak_mask!` — explicit user
     /// choice; never rewritten, never warned.
     SkipExplicit,
     /// `compile_error!`, `cfg!`, `line!`, `column!`, `module_path!`:
     /// no runtime string literal to mask. Left alone with no warning.
     SkipDiagnostic,
-    /// `format!` — rewritten to `mask_format!`.
+    /// `format!` — rewritten to `mask_format!`. `mask_format!` too, so
+    /// literals in its argument expressions are masked.
     Format,
     /// `println!`, `eprintln!`, `print!`, `eprint!` — wrapped via
     /// `mask_format!` and re-emitted with a `"{}"` placeholder for the
@@ -65,7 +66,7 @@ pub(super) enum MacroFamily {
 /// Whether `name` is a macro through which the user has already chosen
 /// how to treat its literals.
 fn is_explicit(name: &str) -> bool {
-    matches!(name, "mask" | "mask_format" | "unmasked" | "weak_mask")
+    matches!(name, "mask" | "unmasked" | "weak_mask")
 }
 
 /// Classify a macro invocation by its path. Qualified paths
@@ -99,7 +100,7 @@ pub(super) fn classify_macro(mac: &syn::Macro) -> MacroFamily {
                 MacroFamily::AssertNoMessage
             }
         }
-        "format" => MacroFamily::Format,
+        "format" | "mask_format" => MacroFamily::Format,
         "println" | "eprintln" | "print" | "eprint" => MacroFamily::Output,
         "write" | "writeln" => MacroFamily::Write,
         "panic" | "todo" | "unimplemented" | "unreachable" => MacroFamily::Panic,
@@ -142,7 +143,7 @@ mod tests {
 
     #[test]
     fn explicit_litmask_macros_classify_as_skip_explicit() {
-        for name in ["mask", "mask_format", "unmasked", "weak_mask"] {
+        for name in ["mask", "unmasked", "weak_mask"] {
             let ident = syn::Ident::new(name, proc_macro2::Span::call_site());
             let m = mac(quote! { #ident!("x") });
             assert_eq!(
@@ -151,6 +152,15 @@ mod tests {
                 "{name}! must skip-explicit"
             );
         }
+    }
+
+    #[test]
+    fn mask_format_classifies_like_format() {
+        // Its arguments are ordinary expressions that may hold literals.
+        assert_eq!(
+            classify_macro(&mac(quote! { mask_format!("{}", x) })),
+            MacroFamily::Format
+        );
     }
 
     #[test]

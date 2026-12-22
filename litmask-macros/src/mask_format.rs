@@ -486,11 +486,19 @@ impl Bindings {
 /// Borrow one explicit argument. A string-shaped literal argument is
 /// masked like the template: left bare, it would sit in the binary as
 /// plaintext. It formats the same way through `Display` and `Debug`.
+/// Parentheses and the invisible group a `$e:expr` macro fragment
+/// arrives in are looked through.
 fn argument_borrow(e: &Expr) -> TokenStream2 {
+    let mut inner = e;
+    while let Expr::Paren(syn::ExprParen { expr, .. }) | Expr::Group(syn::ExprGroup { expr, .. }) =
+        inner
+    {
+        inner = expr;
+    }
     if let Expr::Lit(syn::ExprLit {
         lit: lit @ (syn::Lit::Str(_) | syn::Lit::ByteStr(_) | syn::Lit::CStr(_)),
         ..
-    }) = e
+    }) = inner
     {
         quote! { &(::litmask::mask!(#lit)) }
     } else {
@@ -588,6 +596,31 @@ fn rewrite_spec_refs(spec: &str, resolved: &[usize]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn literal_arguments_are_masked_through_parens_and_groups() {
+        use syn::parse_quote;
+
+        let group = Expr::Group(syn::ExprGroup {
+            attrs: Vec::new(),
+            group_token: syn::token::Group::default(),
+            expr: Box::new(parse_quote!("s")),
+        });
+        for e in [
+            parse_quote!("s"),
+            parse_quote!(("s")),
+            parse_quote!((b"s")),
+            group,
+        ] {
+            let out = argument_borrow(&e).to_string();
+            assert!(out.contains("mask !"), "{out}");
+        }
+        assert!(
+            !argument_borrow(&parse_quote!(x))
+                .to_string()
+                .contains("mask !")
+        );
+    }
 
     #[test]
     fn as_named_arg_detects_only_simple_name_value_pairs() {

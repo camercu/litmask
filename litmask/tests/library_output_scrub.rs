@@ -27,7 +27,7 @@ const APP: &str = "litmask_library_scrub_app";
 const ENV: &str = "LITMASK_LIBRARY_SCRUB_ENV";
 const OPTIONAL_ENV: &str = "LITMASK_LIBRARY_SCRUB_OPTIONAL";
 
-const LITERAL_MARKERS: [&str; 21] = [
+const LITERAL_MARKERS: [&str; 24] = [
     "literal-marker-5c1d",
     "format-marker-8e2a",
     "file-str-marker-3f9b",
@@ -49,6 +49,9 @@ const LITERAL_MARKERS: [&str; 21] = [
     "all-debug-assert-msg-marker-f610",
     "all-debug-assert-eq-marker-7bd3",
     "all-assert-mask-cond-marker-3c81",
+    "direct-paren-arg-marker-61b4",
+    "direct-group-arg-marker-ac07",
+    "all-mask-format-if-marker-58e1",
 ];
 
 const NAME_MARKERS: [&str; 13] = [
@@ -76,8 +79,16 @@ pub fn optional_env() -> Option<String> {
     litmask::mask_option_env!("LITMASK_LIBRARY_SCRUB_OPTIONAL")
 }
 pub fn concat() -> String { litmask::mask_concat!(include_str!("concat.txt"), "-") }
+// A `macro_rules!` body is kept in crate metadata as source, so the
+// literal is passed in from outside it.
+macro_rules! forward {
+    ($e:expr) => {
+        litmask::mask_format!("{}", $e)
+    };
+}
 pub fn direct_format_arg() -> String {
-    litmask::mask_format!("{}", "direct-format-arg-marker-2b8e")
+    litmask::mask_format!("{}{}", "direct-format-arg-marker-2b8e", ("direct-paren-arg-marker-61b4"))
+        + &forward!("direct-group-arg-marker-ac07")
 }
 
 #[allow(non_camel_case_types)]
@@ -147,6 +158,9 @@ pub mod all {
     pub fn nested_arg() -> String {
         format!("{}", format!("{}", "all-nested-arg-marker-0e6f"))
     }
+    pub fn mask_format_if(b: bool) -> String {
+        litmask::mask_format!("{}", if b { "all-mask-format-if-marker-58e1" } else { "x" })
+    }
     pub fn concat_arg() -> String {
         format!("{}", concat!("all-concat-arg-", "marker-5a17"))
     }
@@ -165,6 +179,7 @@ fn main() {
     out += &all::named_arg();
     out += &all::nested_arg();
     out += &all::concat_arg();
+    out += &all::mask_format_if(n == 3);
     all::panic_arg(n == 255);
     all::asserts(&input);
     let config: Result<Config, _> = serde_json::from_str(&input);
