@@ -187,6 +187,16 @@ An attribute macro written above `#[mask_all]` on the module runs first and
 receives the module before any literal is masked. Write `#[mask_all]` as the
 module's first attribute.
 
+## Names under `#[mask_all]`
+
+`#[mask_all]` runs before name resolution, so it recognizes macros,
+derives, and attributes by the names written in the source. A macro
+imported or defined under the name of one it knows, such as
+`use leak_attr as test;`, `use DocLeak as Hash;`, or a local
+`macro_rules! line`, is treated as the one it shadows. Its literals or
+the doc comments it reads can then reach the binary without a warning,
+under strict too.
+
 ## Error variant strings
 
 Auto-derived `Debug` impls produce short variant name strings

@@ -2022,8 +2022,9 @@ swapping SHALL be a skip tagged `plain_derive`.
 
 §2.3.3.2 — Under `#[mask_all(strict)]`, every string literal in the
 attributed module MUST be masked by the substitution table, marked with
-`unmasked!()`, or exempted by `#[unmasked_attrs]` or `#[unmasked_derive]` as
-§2.3.2.7 and §2.3.2.8 describe.
+`unmasked!()`, or left as §2.3.1.3 and §2.3.2 allow: the compile-time, doc, and
+serde attribute exemptions, the explicit and diagnostic macros, and the
+`#[unmasked_attrs]` and `#[unmasked_derive]` markers.
 
 ### §2.4 Iteration 4 — Build pipeline
 
