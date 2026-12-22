@@ -1983,7 +1983,12 @@ from rustc's. `litmask/tests/library_output_scrub.rs` pins the absence of
 these literals from every output.
 
 §2.3.2.7 — User-defined or unrecognized macros SHALL have their literal
-arguments left unmasked, with a compile-time warning per skipped literal.
+arguments left unmasked, with a compile-time warning per skipped literal. So
+SHALL every macro outside expression or statement position (`macro_rules!`
+bodies, `thread_local!`, macros in impl, trait, foreign-item, or type
+position). A macro in a `const` or `static` initializer or a pattern SHALL
+warn with that context's tag. Literals inside `mask!`, `mask_format!`,
+`unmasked!`, and `weak_mask!` arguments are the user's choice and do not warn.
 
 #### §2.3.3 Strict mode
 

@@ -527,6 +527,9 @@ pub fn weak_mask(input: TokenStream) -> TokenStream {
 /// - The literal is an argument to a user-defined or otherwise
 ///   unrecognized macro — the walker cannot rewrite literals inside
 ///   arbitrary macro bodies safely.
+/// - The literal is inside a macro the walker never rewrites: a macro
+///   outside expression or statement position (a `macro_rules!` body,
+///   `thread_local!`), or a macro in a `const`, `static`, or pattern.
 /// - The template argument of `format!` / `println!` / `panic!`
 ///   etc. is not itself a string literal — runtime template
 ///   assembly leaves the formatted output unreachable to

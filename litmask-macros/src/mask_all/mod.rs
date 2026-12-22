@@ -193,6 +193,21 @@ impl MaskAllWalker {
         }
     }
 
+    /// Record a skip for each string literal in `mac`, a macro no
+    /// rewrite reaches. `syn` sees a macro body as opaque tokens, so
+    /// without this its literals would pass through unmasked and unflagged.
+    fn record_macro_literals(&mut self, mac: &syn::Macro, reason: SkipReason) {
+        if matches!(
+            classify_macro(mac),
+            MacroFamily::SkipExplicit | MacroFamily::SkipDiagnostic
+        ) {
+            return;
+        }
+        for lit_span in string_literal_spans(&mac.tokens) {
+            self.skipped.push(SkipRecord::from_span(reason, lit_span));
+        }
+    }
+
     /// Single dispatch for macro-family rewrites. Returns the
     /// rewritten `Expr` if any family applies; otherwise `None`.
     /// Side effect: appends a `SkipReason::UnrecognizedMacro` to
@@ -238,9 +253,12 @@ impl MaskAllWalker {
     /// that does not parse as expressions is left for rustc to report.
     fn walk_macro_args(&mut self, em: &syn::ExprMacro) -> Option<Expr> {
         use syn::parse::Parser as _;
-        let mut args = syn::punctuated::Punctuated::<Expr, syn::Token![,]>::parse_terminated
+        let Ok(mut args) = syn::punctuated::Punctuated::<Expr, syn::Token![,]>::parse_terminated
             .parse2(em.mac.tokens.clone())
-            .ok()?;
+        else {
+            self.record_macro_literals(&em.mac, SkipReason::UnrecognizedMacro);
+            return None;
+        };
         // Bare `assert!(cond)` panics with "assertion failed: <cond source
         // text>", so a literal in `cond` reaches the binary through that
         // text even once masked. Supply the same message, masked.
@@ -333,6 +351,9 @@ impl VisitMut for MaskAllWalker {
                 *expr = rewritten;
                 return;
             }
+        } else if let (Expr::Macro(em), Some(reason)) = (&*expr, self.current_skip_reason()) {
+            self.record_macro_literals(&em.mac, reason);
+            return;
         }
 
         let Some(rewritten) = maybe_rewrite_string_literal(expr) else {
@@ -397,6 +418,9 @@ impl VisitMut for MaskAllWalker {
         // here.
         let Stmt::Macro(stmt_mac) = stmt else { return };
         if !self.in_warnable_context() {
+            if let Some(reason) = self.current_skip_reason() {
+                self.record_macro_literals(&stmt_mac.mac, reason);
+            }
             return;
         }
         // Synthesize an Expr::Macro from the Stmt::Macro and run it
@@ -423,14 +447,49 @@ impl VisitMut for MaskAllWalker {
         self.pattern_depth += 1;
         visit_mut::visit_pat_mut(self, pat);
         self.pattern_depth -= 1;
-        if let Pat::Lit(pat_lit) = pat
-            && matches!(pat_lit.lit, Lit::Str(_) | Lit::ByteStr(_) | Lit::CStr(_))
-        {
-            self.skipped.push(SkipRecord::from_span(
-                SkipReason::PatternPosition,
-                pat_lit.lit.span(),
-            ));
+        match pat {
+            Pat::Lit(pat_lit)
+                if matches!(pat_lit.lit, Lit::Str(_) | Lit::ByteStr(_) | Lit::CStr(_)) =>
+            {
+                self.skipped.push(SkipRecord::from_span(
+                    SkipReason::PatternPosition,
+                    pat_lit.lit.span(),
+                ));
+            }
+            Pat::Macro(pat_mac) => {
+                self.record_macro_literals(&pat_mac.mac, SkipReason::PatternPosition);
+            }
+            _ => {}
         }
+    }
+
+    // Macros outside expression and statement position (items, impl /
+    // trait / foreign items, types) are never rewritten: `macro_rules!`
+    // bodies, `thread_local!`, and the like. Their literals are skips.
+
+    fn visit_item_macro_mut(&mut self, mac: &mut syn::ItemMacro) {
+        self.record_macro_literals(&mac.mac, SkipReason::UnrecognizedMacro);
+        visit_mut::visit_item_macro_mut(self, mac);
+    }
+
+    fn visit_impl_item_macro_mut(&mut self, mac: &mut syn::ImplItemMacro) {
+        self.record_macro_literals(&mac.mac, SkipReason::UnrecognizedMacro);
+        visit_mut::visit_impl_item_macro_mut(self, mac);
+    }
+
+    fn visit_trait_item_macro_mut(&mut self, mac: &mut syn::TraitItemMacro) {
+        self.record_macro_literals(&mac.mac, SkipReason::UnrecognizedMacro);
+        visit_mut::visit_trait_item_macro_mut(self, mac);
+    }
+
+    fn visit_foreign_item_macro_mut(&mut self, mac: &mut syn::ForeignItemMacro) {
+        self.record_macro_literals(&mac.mac, SkipReason::UnrecognizedMacro);
+        visit_mut::visit_foreign_item_macro_mut(self, mac);
+    }
+
+    fn visit_type_macro_mut(&mut self, mac: &mut syn::TypeMacro) {
+        self.record_macro_literals(&mac.mac, SkipReason::UnrecognizedMacro);
+        visit_mut::visit_type_macro_mut(self, mac);
     }
 }
 
@@ -656,6 +715,69 @@ mod tests {
         );
         let plain = process(&quote! { fn f(v: bool) { assert!(v); } }, false);
         assert!(!plain.contains("assertion failed"), "{plain}");
+    }
+
+    #[test]
+    fn macros_in_skip_contexts_record_their_literals() {
+        use skip::SkipReason::{ConstInitializer, PatternPosition, StaticInitializer};
+        let cases = [
+            (
+                quote! { const X: &str = concat!("s"); },
+                vec![ConstInitializer],
+            ),
+            (
+                quote! { static S: &str = include_str!("f"); },
+                vec![StaticInitializer],
+            ),
+            (
+                quote! { const C: () = { my!("s"); }; },
+                vec![ConstInitializer],
+            ),
+            (
+                quote! { fn f(x: &str) { match x { my!("s") => {} _ => {} } } },
+                vec![PatternPosition],
+            ),
+            (quote! { const C: () = assert!(true); }, vec![]),
+            (quote! { const C: &str = unmasked!("s"); }, vec![]),
+        ];
+        for (body, want) in cases {
+            assert_eq!(skip_reasons(&body), want, "{body}");
+        }
+    }
+
+    #[test]
+    fn macros_outside_expressions_record_their_literals() {
+        use skip::SkipReason::UnrecognizedMacro;
+        let cases = [
+            (
+                quote! { macro_rules! m { () => { "s" } } },
+                vec![UnrecognizedMacro],
+            ),
+            (
+                quote! { thread_local! { static X: String = String::from("s"); } },
+                vec![UnrecognizedMacro],
+            ),
+            (quote! { impl T { my!("s"); } }, vec![UnrecognizedMacro]),
+            (quote! { trait T { my!("s"); } }, vec![UnrecognizedMacro]),
+            (quote! { type T = my!("s"); }, vec![UnrecognizedMacro]),
+            (quote! { extern "C" { my!("s"); } }, vec![UnrecognizedMacro]),
+            (
+                quote! { macro_rules! m { () => { ::litmask::mask!("s") } } },
+                vec![],
+            ),
+            (quote! { compile_error!("s"); }, vec![]),
+        ];
+        for (body, want) in cases {
+            assert_eq!(skip_reasons(&body), want, "{body}");
+        }
+    }
+
+    #[test]
+    fn unparsable_assert_args_record_their_literals() {
+        assert_eq!(
+            skip_reasons(&quote! { fn f(x: u8) { assert!(x => "s"); } }),
+            [skip::SkipReason::UnrecognizedMacro]
+        );
     }
 
     #[test]

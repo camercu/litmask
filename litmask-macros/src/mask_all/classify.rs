@@ -62,6 +62,12 @@ pub(super) enum MacroFamily {
     UserDefined,
 }
 
+/// Whether `name` is a macro through which the user has already chosen
+/// how to treat its literals.
+pub(super) fn is_explicit(name: &str) -> bool {
+    matches!(name, "mask" | "mask_format" | "unmasked" | "weak_mask")
+}
+
 /// Classify a macro invocation by its path. Qualified paths
 /// (`std::format!`, `core::dbg!`, `::std::panic!`) are recognized by
 /// matching the last path segment, so the stdlib paths interoperate
@@ -71,7 +77,7 @@ pub(super) fn classify_macro(mac: &syn::Macro) -> MacroFamily {
         return MacroFamily::UserDefined;
     };
     match name.as_str() {
-        "mask" | "mask_format" | "unmasked" | "weak_mask" => MacroFamily::SkipExplicit,
+        name if is_explicit(name) => MacroFamily::SkipExplicit,
         "dbg" | "stringify" => MacroFamily::Echo,
         "compile_error" | "cfg" | "line" | "column" | "module_path" => MacroFamily::SkipDiagnostic,
         // The `debug_assert` family classifies like `assert`: debug

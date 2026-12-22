@@ -1,0 +1,15 @@
+error: litmask: skipped literal at $DIR/tests/compile/mask_all_strict_unreached_macro_error.rs:10: const_initializer
+ --> tests/compile/mask_all_strict_unreached_macro_error.rs:8:1
+  |
+8 | #[mask_all(strict)]
+  | ^^^^^^^^^^^^^^^^^^^
+  |
+  = note: this error originates in the attribute macro `mask_all` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error: litmask: skipped literal at $DIR/tests/compile/mask_all_strict_unreached_macro_error.rs:14: unrecognized_macro
+ --> tests/compile/mask_all_strict_unreached_macro_error.rs:8:1
+  |
+8 | #[mask_all(strict)]
+  | ^^^^^^^^^^^^^^^^^^^
+  |
+  = note: this error originates in the attribute macro `mask_all` (in Nightly builds, run with -Z macro-backtrace for more info)
