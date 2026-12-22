@@ -651,8 +651,8 @@ impl VisitMut for MaskAllWalker {
         });
     }
 
-    // Array lengths, const generic arguments, and enum discriminants are
-    // const contexts too. A type is never a pattern or an operand, even
+    // Associated consts, const parameter defaults, array lengths, const
+    // generic arguments, and enum discriminants are const contexts too. A type is never a pattern or an operand, even
     // inside one (`let a: [u8; N]`).
 
     fn visit_type_mut(&mut self, ty: &mut syn::Type) {
@@ -661,6 +661,18 @@ impl VisitMut for MaskAllWalker {
         visit_mut::visit_type_mut(self, ty);
         self.pattern_depth = pattern;
         self.operand_depth = operand;
+    }
+
+    fn visit_impl_item_const_mut(&mut self, item: &mut syn::ImplItemConst) {
+        self.in_const_if(true, |w| visit_mut::visit_impl_item_const_mut(w, item));
+    }
+
+    fn visit_trait_item_const_mut(&mut self, item: &mut syn::TraitItemConst) {
+        self.in_const_if(true, |w| visit_mut::visit_trait_item_const_mut(w, item));
+    }
+
+    fn visit_const_param_mut(&mut self, param: &mut syn::ConstParam) {
+        self.in_const_if(true, |w| visit_mut::visit_const_param_mut(w, param));
     }
 
     fn visit_type_array_mut(&mut self, array: &mut syn::TypeArray) {
@@ -1028,7 +1040,7 @@ mod tests {
     }
 
     #[test]
-    fn lengths_const_arguments_and_discriminants_are_const_contexts() {
+    fn associated_consts_lengths_const_arguments_and_discriminants_are_const_contexts() {
         use skip::SkipReason::ConstInitializer;
         assert_eq!(
             skip_reasons(&quote! {
@@ -1041,8 +1053,12 @@ mod tests {
                 pub fn g() -> G<{ "abc".len() }> { G }
                 #[repr(usize)]
                 pub enum E { A = "x".len() }
+                pub struct T;
+                impl T { pub const N: &'static str = "n"; }
+                pub trait Tr { const D: &'static str = "d"; }
+                pub struct H<const N: usize = { "ab".len() }>;
             }),
-            [ConstInitializer; 4]
+            [ConstInitializer; 7]
         );
     }
 
