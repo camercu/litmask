@@ -810,6 +810,19 @@ mod tests {
     }
 
     #[test]
+    fn litmask_masking_macros_in_operands_are_not_flagged() {
+        assert_eq!(
+            skip_reasons(&quote! {
+                fn f(v: &str) {
+                    assert_eq!(v, &*litmask::mask_concat!("a", "b"));
+                    println!("{}", litmask::mask_env!("HOME"));
+                }
+            }),
+            []
+        );
+    }
+
+    #[test]
     fn mask_format_arguments_are_walked() {
         let out = process(
             &quote! { fn f(b: bool) -> String { mask_format!("{}", if b { "s" } else { "t" }) } },

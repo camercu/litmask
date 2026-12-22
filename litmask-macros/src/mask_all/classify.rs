@@ -64,9 +64,13 @@ pub(super) enum MacroFamily {
 }
 
 /// Whether `name` is a macro through which the user has already chosen
-/// how to treat its literals.
+/// how to treat its literals: litmask's own masking macros (every
+/// `mask_*` one masks its literal arguments), `unmasked!`, and
+/// `weak_mask!`. `mask_format!` is matched before this, so its argument
+/// expressions are walked. Matching is by name, so another crate's
+/// `mask_*` macro is trusted too.
 fn is_explicit(name: &str) -> bool {
-    matches!(name, "mask" | "unmasked" | "weak_mask")
+    matches!(name, "mask" | "unmasked" | "weak_mask") || name.starts_with("mask_")
 }
 
 /// Classify a macro invocation by its path. Qualified paths
@@ -78,7 +82,6 @@ pub(super) fn classify_macro(mac: &syn::Macro) -> MacroFamily {
         return MacroFamily::UserDefined;
     };
     match name.as_str() {
-        name if is_explicit(name) => MacroFamily::SkipExplicit,
         "dbg" | "stringify" => MacroFamily::Echo,
         "compile_error" | "cfg" | "line" | "column" | "module_path" => MacroFamily::SkipDiagnostic,
         // The `debug_assert` family classifies like `assert`: debug
@@ -101,6 +104,7 @@ pub(super) fn classify_macro(mac: &syn::Macro) -> MacroFamily {
             }
         }
         "format" | "mask_format" => MacroFamily::Format,
+        name if is_explicit(name) => MacroFamily::SkipExplicit,
         "println" | "eprintln" | "print" | "eprint" => MacroFamily::Output,
         "write" | "writeln" => MacroFamily::Write,
         "panic" | "todo" | "unimplemented" | "unreachable" => MacroFamily::Panic,
@@ -150,6 +154,27 @@ mod tests {
                 classify_macro(&m),
                 MacroFamily::SkipExplicit,
                 "{name}! must skip-explicit"
+            );
+        }
+    }
+
+    #[test]
+    fn litmask_masking_macros_are_explicit() {
+        // They mask their own literal arguments.
+        for name in [
+            "mask_stack",
+            "mask_concat",
+            "mask_env",
+            "mask_option_env",
+            "mask_include_str",
+            "mask_include_bytes",
+            "mask_file",
+        ] {
+            let ident = syn::Ident::new(name, proc_macro2::Span::call_site());
+            assert_eq!(
+                classify_macro(&mac(quote! { ::litmask::#ident!("x") })),
+                MacroFamily::SkipExplicit,
+                "{name}"
             );
         }
     }

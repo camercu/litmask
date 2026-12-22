@@ -522,8 +522,9 @@ pub fn weak_mask(input: TokenStream) -> TokenStream {
 /// - The literal initializes a `const` or `static` — `mask!()`
 ///   returns a runtime value and cannot be evaluated at compile
 ///   time.
-/// - The literal is an argument to `mask!` / `unmasked!` /
-///   `weak_mask!` — the user has already chosen explicitly.
+/// - The literal is an argument to `mask!`, another litmask `mask_*`
+///   macro, `unmasked!`, or `weak_mask!` — the user has already chosen
+///   explicitly. These are recognized by name.
 ///   (`mask_format!` arguments are walked like `format!`'s.)
 /// - The literal is an argument to `dbg!` or `stringify!`, which emit
 ///   their argument's source text as plaintext whether or not it is
