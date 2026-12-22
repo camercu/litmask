@@ -40,7 +40,7 @@ mod derives;
 mod rewrite;
 mod skip;
 
-use attrs::AttrContext;
+use attrs::{AttrContext, InertAttrs};
 use classify::{MacroFamily, classify_macro};
 use rewrite::{
     RewriteShape, TemplateParse, build_rewrite, classify_template, maybe_rewrite_string_literal,
@@ -237,9 +237,13 @@ struct MaskAllWalker {
 
 impl MaskAllWalker {
     fn visit_const_expr(&mut self, expr: &mut Expr) {
-        self.const_depth += 1;
-        self.visit_expr_mut(expr);
-        self.const_depth -= 1;
+        self.in_const_if(true, |w| w.visit_expr_mut(expr));
+    }
+
+    fn in_const_if(&mut self, is_const: bool, visit: impl FnOnce(&mut Self)) {
+        self.const_depth += usize::from(is_const);
+        visit(self);
+        self.const_depth -= usize::from(is_const);
     }
 
     fn take_context_depths(&mut self) -> [usize; 4] {
@@ -299,13 +303,20 @@ impl MaskAllWalker {
     /// rewrite reaches. `syn` sees a macro body as opaque tokens, so
     /// without this its literals would pass through unmasked and unflagged.
     fn record_macro_literals(&mut self, mac: &syn::Macro, reason: SkipReason) {
+        self.record_literals_outside(mac, reason, InertAttrs::None);
+    }
+
+    /// Record a skip for each literal in `mac`'s tokens outside the
+    /// `inert` attribute groups, unless `mac` is one whose literals the
+    /// user already chose how to treat.
+    fn record_literals_outside(&mut self, mac: &syn::Macro, reason: SkipReason, inert: InertAttrs) {
         if matches!(
             classify_macro(mac),
             MacroFamily::SkipExplicit | MacroFamily::SkipDiagnostic
         ) {
             return;
         }
-        for lit_span in string_literal_spans(&mac.tokens) {
+        for lit_span in rewrite::literal_spans_outside(&mac.tokens, inert) {
             self.skipped.push(SkipRecord::from_span(reason, lit_span));
         }
     }
@@ -318,12 +329,6 @@ impl MaskAllWalker {
 
     /// [`Self::record_macro_literals`] for a macro in item position.
     fn record_item_macro_literals(&mut self, mac: &syn::Macro) {
-        if matches!(
-            classify_macro(mac),
-            MacroFamily::SkipExplicit | MacroFamily::SkipDiagnostic
-        ) {
-            return;
-        }
         let name = mac
             .path
             .segments
@@ -331,12 +336,7 @@ impl MaskAllWalker {
             .map(|seg| seg.ident.to_string())
             .unwrap_or_default();
         let inert = attrs::inert_attrs_for_item_macro(&name, &mac.tokens);
-        for lit_span in rewrite::literal_spans_outside(&mac.tokens, inert) {
-            self.skipped.push(SkipRecord::from_span(
-                SkipReason::UnrecognizedMacro,
-                lit_span,
-            ));
-        }
+        self.record_literals_outside(mac, SkipReason::UnrecognizedMacro, inert);
     }
 
     /// Single dispatch for macro-family rewrites. Returns the
@@ -634,24 +634,21 @@ impl VisitMut for MaskAllWalker {
     // `mask!()` cannot run there, so their literals are skips.
 
     fn visit_item_fn_mut(&mut self, item: &mut syn::ItemFn) {
-        let is_const = item.sig.constness.is_some();
-        self.const_depth += usize::from(is_const);
-        visit_mut::visit_item_fn_mut(self, item);
-        self.const_depth -= usize::from(is_const);
+        self.in_const_if(item.sig.constness.is_some(), |w| {
+            visit_mut::visit_item_fn_mut(w, item);
+        });
     }
 
     fn visit_impl_item_fn_mut(&mut self, item: &mut syn::ImplItemFn) {
-        let is_const = item.sig.constness.is_some();
-        self.const_depth += usize::from(is_const);
-        visit_mut::visit_impl_item_fn_mut(self, item);
-        self.const_depth -= usize::from(is_const);
+        self.in_const_if(item.sig.constness.is_some(), |w| {
+            visit_mut::visit_impl_item_fn_mut(w, item);
+        });
     }
 
     fn visit_trait_item_fn_mut(&mut self, item: &mut syn::TraitItemFn) {
-        let is_const = item.sig.constness.is_some();
-        self.const_depth += usize::from(is_const);
-        visit_mut::visit_trait_item_fn_mut(self, item);
-        self.const_depth -= usize::from(is_const);
+        self.in_const_if(item.sig.constness.is_some(), |w| {
+            visit_mut::visit_trait_item_fn_mut(w, item);
+        });
     }
 
     // Array lengths, const generic arguments, and enum discriminants are
