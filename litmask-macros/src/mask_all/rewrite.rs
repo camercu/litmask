@@ -6,6 +6,8 @@
 
 use proc_macro2::TokenStream as TokenStream2;
 use quote::{format_ident, quote};
+
+use super::attrs::InertAttrs;
 use syn::{Expr, ExprLit, Lit};
 
 /// Build the rewritten expression for a macro whose template parsed as
@@ -196,26 +198,27 @@ pub(super) fn maybe_rewrite_string_literal(expr: &Expr) -> Option<Expr> {
 /// points at the literal, not at the macro path.
 pub(super) fn string_literal_spans(tokens: &TokenStream2) -> Vec<proc_macro2::Span> {
     let mut out = Vec::new();
-    collect_string_literal_spans(tokens, false, &mut out);
+    collect_string_literal_spans(tokens, InertAttrs::None, &mut out);
     out
 }
 
-/// [`string_literal_spans`] for a macro in item position, whose doc and
-/// compile-time attributes never reach runtime output.
-pub(super) fn item_macro_literal_spans(tokens: &TokenStream2) -> Vec<proc_macro2::Span> {
+/// [`string_literal_spans`] leaving out literals in the `inert`
+/// attribute groups.
+pub(super) fn literal_spans_outside(
+    tokens: &TokenStream2,
+    inert: InertAttrs,
+) -> Vec<proc_macro2::Span> {
     let mut out = Vec::new();
-    collect_string_literal_spans(tokens, true, &mut out);
+    collect_string_literal_spans(tokens, inert, &mut out);
     out
 }
 
 /// Every string-shaped literal token, `mask!` arguments included: a
 /// macro the walker does not evaluate may echo its tokens as text.
-/// With `skip_inert_attrs`, literals in a doc or compile-time attribute
-/// (`#[cfg(...)]`) are left out. That fits a macro that emits items;
-/// an echoing macro such as `stringify!` prints attributes too.
+/// Literals in an attribute group `inert` covers are left out.
 fn collect_string_literal_spans(
     tokens: &TokenStream2,
-    skip_inert_attrs: bool,
+    inert: InertAttrs,
     out: &mut Vec<proc_macro2::Span>,
 ) {
     use proc_macro2::{Delimiter, TokenTree};
@@ -235,13 +238,12 @@ fn collect_string_literal_spans(
                 }
             }
             TokenTree::Group(g) => {
-                let inert = skip_inert_attrs
-                    && attribute_group
+                let skipped = attribute_group
                     && g.delimiter() == Delimiter::Bracket
                     && syn::parse2::<syn::Meta>(g.stream())
-                        .is_ok_and(|meta| super::attrs::is_inert_in_macro_tokens(meta.path()));
-                if !inert {
-                    collect_string_literal_spans(&g.stream(), skip_inert_attrs, out);
+                        .is_ok_and(|meta| inert.covers(meta.path()));
+                if !skipped {
+                    collect_string_literal_spans(&g.stream(), inert, out);
                 }
             }
             _ => {}

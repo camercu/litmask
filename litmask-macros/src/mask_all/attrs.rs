@@ -6,7 +6,7 @@
 //! `#[arg(help = "...")]`. Those literals are skips. Attributes rustc
 //! consumes at compile time are not.
 
-use proc_macro2::Span;
+use proc_macro2::{Span, TokenStream as TokenStream2};
 use quote::ToTokens;
 use syn::punctuated::Punctuated;
 use syn::{Attribute, Meta, Path, Token};
@@ -217,12 +217,89 @@ pub(super) fn plain_serde_derive_spans(attrs: &[Attribute]) -> Vec<Span> {
         .collect()
 }
 
-/// Whether an attribute with this path keeps its literals out of
-/// runtime output inside a macro's tokens. `doc` counts: which derive
-/// will read it is unknown there, and flagging every doc comment in a
-/// `macro_rules!` body or `thread_local!` would leave strict no opt-out.
-pub(super) fn is_inert_in_macro_tokens(path: &Path) -> bool {
-    matches!(kind(path), AttrKind::CompileTime | AttrKind::Doc)
+/// Which attribute groups in a macro's tokens can be left out when
+/// collecting its literals.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum InertAttrs {
+    /// None: the macro may do anything with its tokens.
+    None,
+    /// Attributes rustc consumes at compile time.
+    CompileTime,
+    /// Those and doc comments.
+    CompileTimeAndDoc,
+}
+
+impl InertAttrs {
+    pub(super) fn covers(self, path: &Path) -> bool {
+        let kind = kind(path);
+        match self {
+            Self::None => false,
+            Self::CompileTime => kind == AttrKind::CompileTime,
+            Self::CompileTimeAndDoc => matches!(kind, AttrKind::CompileTime | AttrKind::Doc),
+        }
+    }
+}
+
+/// The inert attributes of an item-position macro named `name`. Only
+/// macros with known semantics get any: `thread_local!` emits statics
+/// with their attributes as written, and a `macro_rules!` definition's
+/// body becomes items whose attributes rustc consumes, unless the body
+/// also carries a derive or attribute that may read its doc comments.
+/// Any other macro may reinterpret an attribute's literal.
+pub(super) fn inert_attrs_for_item_macro(name: &str, tokens: &TokenStream2) -> InertAttrs {
+    match name {
+        "macro_rules" if tokens_may_read_docs(tokens) => InertAttrs::CompileTime,
+        "thread_local" | "macro_rules" => InertAttrs::CompileTimeAndDoc,
+        _ => InertAttrs::None,
+    }
+}
+
+/// Whether `tokens` hold an attribute that may turn doc comments into
+/// runtime data: a derive outside [`DOC_BLIND_DERIVES`] or an unknown
+/// attribute.
+fn tokens_may_read_docs(tokens: &TokenStream2) -> bool {
+    use proc_macro2::{Delimiter, TokenTree};
+    let mut after_pound = false;
+    for tt in tokens.clone() {
+        let attribute_group = after_pound;
+        after_pound = matches!(&tt, TokenTree::Punct(p) if p.as_char() == '#')
+            || (after_pound && matches!(&tt, TokenTree::Punct(p) if p.as_char() == '!'));
+        let TokenTree::Group(group) = tt else {
+            continue;
+        };
+        if attribute_group
+            && group.delimiter() == Delimiter::Bracket
+            && let Ok(meta) = syn::parse2::<Meta>(group.stream())
+        {
+            let mut metas = Vec::new();
+            effective_metas(&meta, &mut metas);
+            if metas.iter().any(meta_may_read_docs) {
+                return true;
+            }
+        } else if tokens_may_read_docs(&group.stream()) {
+            return true;
+        }
+    }
+    false
+}
+
+fn meta_may_read_docs(meta: &Meta) -> bool {
+    match kind(meta.path()) {
+        AttrKind::Runtime => true,
+        AttrKind::Derive => match meta {
+            Meta::List(list) => list
+                .parse_args_with(Punctuated::<Path, Token![,]>::parse_terminated)
+                .map_or(true, |paths| {
+                    paths.iter().any(|path| {
+                        path.segments.last().is_none_or(|seg| {
+                            !DOC_BLIND_DERIVES.contains(&seg.ident.to_string().as_str())
+                        })
+                    })
+                }),
+            _ => true,
+        },
+        AttrKind::CompileTime | AttrKind::Doc | AttrKind::Serde => false,
+    }
 }
 
 #[cfg(test)]
@@ -347,23 +424,49 @@ mod tests {
     }
 
     #[test]
-    fn inert_paths_for_macro_tokens() {
-        for path in [
-            quote!(doc),
-            quote!(cfg),
-            quote!(allow),
-            quote!(rustfmt::skip),
+    fn item_macro_inert_attributes() {
+        let none = quote!();
+        assert_eq!(
+            inert_attrs_for_item_macro("thread_local", &none),
+            InertAttrs::CompileTimeAndDoc
+        );
+        assert_eq!(
+            inert_attrs_for_item_macro(
+                "macro_rules",
+                &quote!({
+                    #[doc = "d"]
+                    #[derive(Debug)]
+                    struct S;
+                })
+            ),
+            InertAttrs::CompileTimeAndDoc
+        );
+        for body in [
+            quote!({
+                #[derive(clap::Parser)]
+                struct S;
+            }),
+            quote!({
+                #[cfg_attr(unix, derive(Parser))]
+                struct S;
+            }),
+            quote!({
+                #[pyfunction]
+                fn f() {}
+            }),
         ] {
-            assert!(
-                is_inert_in_macro_tokens(&syn::parse2(path.clone()).unwrap()),
-                "{path}"
+            assert_eq!(
+                inert_attrs_for_item_macro("macro_rules", &body),
+                InertAttrs::CompileTime,
+                "{body}"
             );
         }
-        for path in [quote!(error), quote!(serde), quote!(cfg_attr), quote!(arg)] {
-            assert!(
-                !is_inert_in_macro_tokens(&syn::parse2(path.clone()).unwrap()),
-                "{path}"
-            );
-        }
+        assert_eq!(inert_attrs_for_item_macro("leaky", &none), InertAttrs::None);
+        let path = |src| syn::parse2::<Path>(src).unwrap();
+        assert!(InertAttrs::CompileTime.covers(&path(quote!(rustfmt::skip))));
+        assert!(!InertAttrs::CompileTime.covers(&path(quote!(doc))));
+        assert!(InertAttrs::CompileTimeAndDoc.covers(&path(quote!(doc))));
+        assert!(!InertAttrs::CompileTimeAndDoc.covers(&path(quote!(error))));
+        assert!(!InertAttrs::None.covers(&path(quote!(cfg))));
     }
 }

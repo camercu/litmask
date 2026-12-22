@@ -234,7 +234,14 @@ impl MaskAllWalker {
         ) {
             return;
         }
-        for lit_span in rewrite::item_macro_literal_spans(&mac.tokens) {
+        let name = mac
+            .path
+            .segments
+            .last()
+            .map(|seg| seg.ident.to_string())
+            .unwrap_or_default();
+        let inert = attrs::inert_attrs_for_item_macro(&name, &mac.tokens);
+        for lit_span in rewrite::literal_spans_outside(&mac.tokens, inert) {
             self.skipped.push(SkipRecord::from_span(
                 SkipReason::UnrecognizedMacro,
                 lit_span,
@@ -874,6 +881,23 @@ mod tests {
                 quote! { macro_rules! m { () => { #[error("e")] struct E; } } },
                 vec![UnrecognizedMacro],
             ),
+            (
+                quote! { macro_rules! m { () => { mod x { #![doc = "d"] } } } },
+                vec![],
+            ),
+            // A doc comment a derive in the same body reads stays a skip.
+            (
+                quote! {
+                    macro_rules! m { () => { #[doc = "d"] #[derive(clap::Parser)] struct S; } }
+                },
+                vec![UnrecognizedMacro],
+            ),
+            // A user macro may reinterpret an attribute's literal.
+            (quote! { leaky! { #[doc = "d"] } }, vec![UnrecognizedMacro]),
+            (
+                quote! { leaky! { #[cfg(feature = "f")] } },
+                vec![UnrecognizedMacro],
+            ),
         ];
         for (body, want) in cases {
             assert_eq!(skip_reasons(&body), want, "{body}");
@@ -910,6 +934,19 @@ mod tests {
             ),
             (
                 quote! { #[tracing::instrument(name = "x")] pub fn f() {} },
+                vec![AttributeLiteral],
+            ),
+            // A nested type's exemption ends with the type.
+            (
+                quote! {
+                    pub fn f() {
+                        #[unmasked_derive]
+                        #[derive(clap::Parser)]
+                        struct S;
+                        #[my_attr("x")]
+                        let _a = 1;
+                    }
+                },
                 vec![AttributeLiteral],
             ),
             (

@@ -535,8 +535,9 @@ pub fn weak_mask(input: TokenStream) -> TokenStream {
 /// - The literal is inside a macro the walker never rewrites: a macro
 ///   outside expression or statement position (a `macro_rules!` body,
 ///   `thread_local!`), or a macro in a `const`, `static`, or pattern.
-///   Doc and compile-time attributes inside an item-position macro
-///   are not counted.
+///   In `thread_local!` and a `macro_rules!` definition, compile-time
+///   attributes are not counted, nor doc comments unless the body also
+///   holds a derive or attribute that may read them.
 /// - The literal is in an attribute a derive or attribute macro may
 ///   turn into runtime data, such as thiserror's `#[error("...")]` or
 ///   clap's `#[arg(help = "...")]` (`attribute_literal`). Attributes

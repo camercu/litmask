@@ -1988,8 +1988,10 @@ SHALL every macro outside expression or statement position (`macro_rules!`
 bodies, `thread_local!`, macros in impl, trait, foreign-item, or type
 position). A macro in a `const` or `static` initializer or a pattern SHALL
 warn with that context's tag. Such a macro may echo its tokens as text, so a
-literal inside a `mask!` or `unmasked!` argument there warns too. Doc and
-compile-time attributes inside a macro in item position do not warn.
+literal inside a `mask!` or `unmasked!` argument there warns too. In
+`thread_local!` and a `macro_rules!` definition, literals in compile-time
+attributes do not warn, nor doc comments unless the same body holds a derive or
+attribute that may read them.
 
 §2.3.2.8 — Attribute values SHALL NOT be rewritten. A string literal in an
 attribute that a derive or attribute macro may turn into runtime data SHALL be
