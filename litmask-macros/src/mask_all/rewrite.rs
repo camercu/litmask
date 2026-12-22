@@ -22,9 +22,11 @@ pub(super) fn build_rewrite(
     shape: RewriteShape,
 ) -> Expr {
     let HeadAndTemplate {
-        head_tokens,
-        template_and_args,
+        heads,
+        template,
+        args,
     } = head_and_rest;
+    let template_and_args = quote! { #template #(, #args)* };
     let macro_name = &em
         .mac
         .path
@@ -38,11 +40,7 @@ pub(super) fn build_rewrite(
             ::litmask::mask_format!(#template_and_args)
         },
         RewriteShape::Wrap => {
-            let head_prefix = if head_tokens.is_empty() {
-                quote! {}
-            } else {
-                quote! { #head_tokens, }
-            };
+            let head_prefix = quote! { #(#heads,)* };
             syn::parse_quote! {{
                 let #s = ::litmask::mask_format!(#template_and_args);
                 #macro_name!(#head_prefix "{}", #s)
@@ -60,14 +58,23 @@ pub(super) enum RewriteShape {
 }
 
 pub(super) struct HeadAndTemplate {
-    /// Token stream for the head args (everything before the
-    /// template). Empty for macros where the template is the first
-    /// argument (`format!`, `println!`, `panic!`).
-    head_tokens: TokenStream2,
-    /// Token stream for the template + format args. The template is
-    /// the first token here and is guaranteed to parse as a
-    /// `LitStr`; what follows are the format args.
-    template_and_args: TokenStream2,
+    /// The args before the template: the writer of `write!`, the
+    /// condition or operands of an assert. Empty when the template is
+    /// the first argument (`format!`, `println!`, `panic!`).
+    heads: Vec<Expr>,
+    template: syn::LitStr,
+    /// Format args after the template; `name = value` parses as an
+    /// assignment expression.
+    args: Vec<Expr>,
+}
+
+impl HeadAndTemplate {
+    /// Every expression the invocation evaluates. The walker visits
+    /// them like any other expression: a macro body is opaque tokens to
+    /// `syn`, so literals here would otherwise stay unmasked.
+    pub(super) fn exprs_mut(&mut self) -> impl Iterator<Item = &mut Expr> {
+        self.heads.iter_mut().chain(self.args.iter_mut())
+    }
 }
 
 /// Outcome of classifying a "head, template, args..." macro body. The
@@ -96,11 +103,10 @@ pub(super) enum TemplateParse {
 pub(super) fn classify_template(tokens: &TokenStream2, head_arity: usize) -> TemplateParse {
     use syn::parse::Parser as _;
     let parser = move |input: syn::parse::ParseStream| -> syn::Result<TemplateParse> {
-        let mut head_pieces: Vec<TokenStream2> = Vec::with_capacity(head_arity);
+        let mut heads: Vec<Expr> = Vec::with_capacity(head_arity);
         for _ in 0..head_arity {
-            let head_expr: syn::Expr = input.parse()?;
+            heads.push(input.parse()?);
             input.parse::<syn::Token![,]>()?;
-            head_pieces.push(quote! { #head_expr });
         }
         // No template arg at all (e.g. `panic!()`): nothing to mask.
         if input.is_empty() {
@@ -115,15 +121,19 @@ pub(super) fn classify_template(tokens: &TokenStream2, head_arity: usize) -> Tem
             let _rest: TokenStream2 = input.parse()?;
             return Ok(TemplateParse::NonLiteral);
         }
-        let template_and_args: TokenStream2 = input.parse()?;
-        let head_tokens = if head_pieces.is_empty() {
-            TokenStream2::new()
+        let template: syn::LitStr = input.parse()?;
+        let args = if input.is_empty() {
+            Vec::new()
         } else {
-            quote! { #(#head_pieces),* }
+            input.parse::<syn::Token![,]>()?;
+            syn::punctuated::Punctuated::<Expr, syn::Token![,]>::parse_terminated(input)?
+                .into_iter()
+                .collect()
         };
         Ok(TemplateParse::Literal(HeadAndTemplate {
-            head_tokens,
-            template_and_args,
+            heads,
+            template,
+            args,
         }))
     };
     // A parse error means too few head args or a malformed body:

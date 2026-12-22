@@ -376,7 +376,9 @@ pub fn unmasked(input: TokenStream) -> TokenStream {
 /// template via [`mask!`] and splicing in the formatted arguments at
 /// runtime. The template is parsed at proc-macro time; only the
 /// per-placeholder format specs (e.g. `{:.2}`, `{:?}`) appear in the
-/// compiled binary — the template text never does.
+/// compiled binary — the template text never does. A string, byte
+/// string, or C string literal passed as an argument is masked the
+/// same way. Formatting it with `{:p}` then fails to compile.
 ///
 /// Supports positional placeholders (`{}`, `{N}`), named arguments
 /// (`mask_format!("{x}", x = e)`), implicit captures (`{var}` where
@@ -484,13 +486,14 @@ pub fn weak_mask(input: TokenStream) -> TokenStream {
 ///   | `option_env!` | [`macro@mask_option_env`] |
 ///   | `file!()` | [`macro@mask_file`] |
 ///
-/// - `dbg!`, `stringify!`, `compile_error!`, `cfg!`, `line!`,
-///   `column!`, `module_path!`, the no-message forms of `assert!` /
-///   `assert_eq!` / `assert_ne!`, and **all** forms of the
-///   `debug_assert!` family are recognized as diagnostic-only and
-///   skipped silently — their literals either serve compile-time /
-///   developer-facing purposes that never reach shipping binaries,
-///   or are dead-code-eliminated in release builds.
+/// - The writer, assert operands, and format arguments of the macros
+///   above are walked like any other expression, so their literals
+///   are masked too. A bare `assert!(cond)` with a literal in `cond`
+///   gets its default `assertion failed: <cond>` message, masked.
+/// - `compile_error!`, `cfg!`, `line!`, `column!`, `module_path!`, and
+///   **all** forms of the `debug_assert!` family are skipped silently:
+///   their literals never reach shipping binaries, or are
+///   dead-code-eliminated in release builds.
 /// - Qualified macro paths (`std::format!`, `core::dbg!`, etc.) are
 ///   recognized by matching the last path segment.
 ///
@@ -523,11 +526,9 @@ pub fn weak_mask(input: TokenStream) -> TokenStream {
 /// - The literal is an argument to `mask!` / `mask_format!` /
 ///   `unmasked!` / `weak_mask!` — the user has already chosen
 ///   explicitly.
-/// - The literal is an argument to a recognized diagnostic-only
-///   macro (`dbg!`, `stringify!`, `compile_error!`, `cfg!`, `file!`,
-///   `line!`, `column!`, `module_path!`, or any of the assert family
-///   in no-message form) — these serve compile-time or developer
-///   purposes and never embed the literal as user-facing data.
+/// - The literal is an argument to `dbg!` or `stringify!`, which emit
+///   their argument's source text as plaintext whether or not it is
+///   masked.
 /// - The literal is an argument to a user-defined or otherwise
 ///   unrecognized macro — the walker cannot rewrite literals inside
 ///   arbitrary macro bodies safely.
@@ -540,7 +541,8 @@ pub fn weak_mask(input: TokenStream) -> TokenStream {
 /// `cargo build` output without changing build success. Each
 /// warning's note includes a tag identifying the skip kind
 /// (`pattern_position`, `const_initializer`, `static_initializer`,
-/// `unrecognized_macro`) so the user can grep for them.
+/// `unrecognized_macro`, `non_literal_template`, `echo_macro`) so the
+/// user can grep for them.
 ///
 /// # Panics
 ///

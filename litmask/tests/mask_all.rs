@@ -666,3 +666,41 @@ fn mask_all_rewrites_file_to_mask_file() {
         "expected canonicalized path, got {s:?}",
     );
 }
+
+#[mask_all(strict)]
+mod macro_operands {
+    use std::fmt::Write as _;
+
+    pub fn written() -> String {
+        let mut out = String::new();
+        writeln!(out, "{} {x}", format!("{}", "inner"), x = "named").unwrap();
+        out
+    }
+
+    pub fn asserts(v: &str) {
+        assert_eq!(v, "expected");
+        assert_ne!(v, "other");
+        assert!(v != "forbidden", "{}", concat!("custom ", "message"));
+    }
+
+    pub fn bare_assert(v: &str) {
+        assert!(v != "forbidden");
+    }
+}
+
+#[test]
+fn macro_operands_keep_their_behavior_once_masked() {
+    assert_eq!(macro_operands::written(), "inner named\n");
+    macro_operands::asserts("expected");
+    let msg = common::assert_panic_msg(|| macro_operands::asserts("forbidden"));
+    assert!(msg.contains("forbidden"), "{msg}");
+}
+
+/// The masked replacement message matches the one `assert!` builds from
+/// its condition's source text.
+#[test]
+fn bare_assert_with_a_literal_keeps_its_panic_message() {
+    let msg = common::assert_panic_msg(|| macro_operands::bare_assert("forbidden"));
+    assert!(msg.starts_with("assertion failed: v"), "{msg}");
+    assert!(msg.contains(r#""forbidden""#), "{msg}");
+}

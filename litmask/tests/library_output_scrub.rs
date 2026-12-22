@@ -16,7 +16,7 @@ const CRATE: &str = "litmask_library_scrub";
 const ENV: &str = "LITMASK_LIBRARY_SCRUB_ENV";
 const OPTIONAL_ENV: &str = "LITMASK_LIBRARY_SCRUB_OPTIONAL";
 
-const MARKERS: [&str; 7] = [
+const MARKERS: [&str; 17] = [
     "literal-marker-5c1d",
     "format-marker-8e2a",
     "file-str-marker-3f9b",
@@ -24,6 +24,16 @@ const MARKERS: [&str; 7] = [
     "env-marker-a4d6",
     "optional-env-marker-0b57",
     "concat-file-marker-e93c",
+    "direct-format-arg-marker-2b8e",
+    "all-write-arg-marker-6d13",
+    "all-named-arg-marker-9a44",
+    "all-panic-arg-marker-c071",
+    "all-assert-msg-arg-marker-15fe",
+    "all-assert-cond-marker-8c2d",
+    "all-assert-eq-marker-47b9",
+    "all-assert-bare-marker-d3a0",
+    "all-nested-arg-marker-0e6f",
+    "all-concat-arg-marker-5a17",
 ];
 
 const LIB_RS: &str = r#"pub fn literal() -> String { litmask::mask!("literal-marker-5c1d") }
@@ -35,6 +45,39 @@ pub fn optional_env() -> Option<String> {
     litmask::mask_option_env!("LITMASK_LIBRARY_SCRUB_OPTIONAL")
 }
 pub fn concat() -> String { litmask::mask_concat!(include_str!("concat.txt"), "-") }
+pub fn direct_format_arg() -> String {
+    litmask::mask_format!("{}", "direct-format-arg-marker-2b8e")
+}
+
+// Every literal under strict mask_all is masked or fails the build, so
+// none of these may reach an output.
+#[litmask::mask_all(strict)]
+pub mod all {
+    use std::fmt::Write as _;
+
+    pub fn write_arg(out: &mut String) -> std::fmt::Result {
+        writeln!(out, "{}", "all-write-arg-marker-6d13")
+    }
+    pub fn named_arg() -> String {
+        format!("{x}", x = "all-named-arg-marker-9a44")
+    }
+    pub fn panic_arg(fail: bool) {
+        if fail {
+            panic!("{}", "all-panic-arg-marker-c071");
+        }
+    }
+    pub fn asserts(v: &str) {
+        assert!(v != "all-assert-cond-marker-8c2d", "{}", "all-assert-msg-arg-marker-15fe");
+        assert_eq!(v, "all-assert-eq-marker-47b9");
+        assert!(v.is_empty() || v != "all-assert-bare-marker-d3a0");
+    }
+    pub fn nested_arg() -> String {
+        format!("{}", format!("{}", "all-nested-arg-marker-0e6f"))
+    }
+    pub fn concat_arg() -> String {
+        format!("{}", concat!("all-concat-arg-", "marker-5a17"))
+    }
+}
 "#;
 
 fn write_fixture(root: &Path) {
@@ -86,6 +129,16 @@ fn library_outputs_hold_no_masked_plaintext() {
     let target = base.join("target");
     write_fixture(&root);
 
+    // Drop the fixture's earlier outputs so the scan sees only this build.
+    let clean = Command::new(cargo())
+        .args(["clean", "--quiet", "-p", CRATE, "--manifest-path"])
+        .arg(root.join("Cargo.toml"))
+        .arg("--target-dir")
+        .arg(&target)
+        .status()
+        .unwrap();
+    assert!(clean.success(), "cargo clean failed");
+
     for profile in ["debug", "release"] {
         let mut cmd = Command::new(cargo());
         cmd.args(["build", "--quiet", "--manifest-path"])
@@ -117,15 +170,15 @@ fn library_outputs_hold_no_masked_plaintext() {
                 .is_some_and(|e| e == std::env::consts::DLL_EXTENSION)),
             "{profile} produced no Rust dylib: {files:?}"
         );
+        let mut leaks = Vec::new();
         for file in &files {
             let bytes = fs::read(file).unwrap();
             for marker in MARKERS {
-                assert!(
-                    !bytes.windows(marker.len()).any(|w| w == marker.as_bytes()),
-                    "{marker:?} is in {}",
-                    file.display()
-                );
+                if bytes.windows(marker.len()).any(|w| w == marker.as_bytes()) {
+                    leaks.push(format!("{marker} in {}", file.display()));
+                }
             }
         }
+        assert!(leaks.is_empty(), "{profile} leaks:\n{}", leaks.join("\n"));
     }
 }

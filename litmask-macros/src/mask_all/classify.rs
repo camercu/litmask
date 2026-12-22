@@ -56,6 +56,14 @@ pub(super) enum MacroFamily {
     /// `mask_file!()`. The macro path is swapped; the argument
     /// tokens flow through unchanged.
     RewriteToMasked { masked_name: &'static str },
+    /// `assert!` / `assert_eq!` / `assert_ne!` without a message. The
+    /// operands are ordinary runtime expressions, so their literals are
+    /// masked like any other.
+    AssertNoMessage,
+    /// `dbg!` / `stringify!`: they emit their argument's source text, so
+    /// a string literal there stays plaintext even if masked. Each one is
+    /// a recorded skip.
+    Echo,
     /// Anything not recognized above. Literal arguments fall through
     /// unmasked and the walker emits a warning per literal so the
     /// user is alerted.
@@ -79,14 +87,15 @@ pub(super) fn classify_macro(mac: &syn::Macro) -> MacroFamily {
         // decrypt that's discarded — pure cost for no release-
         // binary benefit. Treat the whole debug-assert family as
         // diagnostic-only regardless of the message form.
-        "dbg" | "stringify" | "compile_error" | "cfg" | "line" | "column" | "module_path"
-        | "debug_assert" | "debug_assert_eq" | "debug_assert_ne" => MacroFamily::SkipDiagnostic,
+        "dbg" | "stringify" => MacroFamily::Echo,
+        "compile_error" | "cfg" | "line" | "column" | "module_path" | "debug_assert"
+        | "debug_assert_eq" | "debug_assert_ne" => MacroFamily::SkipDiagnostic,
         "assert" => {
             // assert!(cond) — no message; assert!(cond, msg, ...) — with.
             if count_top_level_args(&mac.tokens) >= 2 {
                 MacroFamily::AssertWithMessage { head_arity: 1 }
             } else {
-                MacroFamily::SkipDiagnostic
+                MacroFamily::AssertNoMessage
             }
         }
         "assert_eq" | "assert_ne" => {
@@ -94,7 +103,7 @@ pub(super) fn classify_macro(mac: &syn::Macro) -> MacroFamily {
             if count_top_level_args(&mac.tokens) >= 3 {
                 MacroFamily::AssertWithMessage { head_arity: 2 }
             } else {
-                MacroFamily::SkipDiagnostic
+                MacroFamily::AssertNoMessage
             }
         }
         "format" => MacroFamily::Format,
@@ -168,10 +177,10 @@ mod tests {
 
     #[test]
     fn assert_classifies_on_arg_count() {
-        // assert!(cond) → diagnostic-only; assert!(cond, msg) → rewrite the msg.
+        // assert!(cond) → walk the operand; assert!(cond, msg) → rewrite the msg.
         assert_eq!(
             classify_macro(&mac(quote! { assert!(x) })),
-            MacroFamily::SkipDiagnostic
+            MacroFamily::AssertNoMessage
         );
         assert_eq!(
             classify_macro(&mac(quote! { assert!(x, "msg") })),
@@ -183,7 +192,7 @@ mod tests {
     fn assert_eq_ne_route_through_head_arity_two() {
         assert_eq!(
             classify_macro(&mac(quote! { assert_eq!(a, b) })),
-            MacroFamily::SkipDiagnostic
+            MacroFamily::AssertNoMessage
         );
         assert_eq!(
             classify_macro(&mac(quote! { assert_eq!(a, b, "msg") })),
@@ -227,12 +236,19 @@ mod tests {
         );
         assert_eq!(
             classify_macro(&mac(quote! { core::dbg!(x) })),
-            MacroFamily::SkipDiagnostic,
+            MacroFamily::Echo,
         );
         assert_eq!(
             classify_macro(&mac(quote! { ::std::panic!("boom") })),
             MacroFamily::Panic,
         );
+    }
+
+    #[test]
+    fn source_echoing_macros_classify_as_echo() {
+        for src in [quote! { dbg!("x") }, quote! { stringify!("x") }] {
+            assert_eq!(classify_macro(&mac(src)), MacroFamily::Echo);
+        }
     }
 
     #[test]

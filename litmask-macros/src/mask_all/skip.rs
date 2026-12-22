@@ -32,6 +32,9 @@ pub(super) enum SkipReason {
     /// unchanged and a warning fires per occurrence (§2.3.2.2–
     /// §2.3.2.4).
     NonLiteralTemplate,
+    /// String-shaped literal inside `dbg!` / `stringify!`, which emit
+    /// their argument's source text as plaintext.
+    EchoMacro,
 }
 
 impl SkipReason {
@@ -42,6 +45,7 @@ impl SkipReason {
             Self::StaticInitializer => "static_initializer",
             Self::UnrecognizedMacro => "unrecognized_macro",
             Self::NonLiteralTemplate => "non_literal_template",
+            Self::EchoMacro => "echo_macro",
         }
     }
 }

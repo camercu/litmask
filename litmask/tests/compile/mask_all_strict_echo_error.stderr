@@ -1,0 +1,7 @@
+error: litmask: skipped literal at $DIR/tests/compile/mask_all_strict_echo_error.rs:10: echo_macro
+ --> tests/compile/mask_all_strict_echo_error.rs:7:1
+  |
+7 | #[mask_all(strict)]
+  | ^^^^^^^^^^^^^^^^^^^
+  |
+  = note: this error originates in the attribute macro `mask_all` (in Nightly builds, run with -Z macro-backtrace for more info)

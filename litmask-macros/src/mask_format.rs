@@ -473,16 +473,28 @@ impl Bindings {
         let mut out: Vec<TokenStream2> = Vec::with_capacity(self.total());
         // Borrow every argument, as `format!` does: the caller's values
         // stay usable after the call, Copy or not.
-        for e in positional {
-            out.push(quote! { &(#e) });
-        }
-        for (_, e) in named {
-            out.push(quote! { &(#e) });
+        for e in positional.iter().chain(named.iter().map(|(_, e)| e)) {
+            out.push(argument_borrow(e));
         }
         for ident in &self.implicit {
             out.push(quote! { &#ident });
         }
         out
+    }
+}
+
+/// Borrow one explicit argument. A string-shaped literal argument is
+/// masked like the template: left bare, it would sit in the binary as
+/// plaintext. It formats the same way through `Display` and `Debug`.
+fn argument_borrow(e: &Expr) -> TokenStream2 {
+    if let Expr::Lit(syn::ExprLit {
+        lit: lit @ (syn::Lit::Str(_) | syn::Lit::ByteStr(_) | syn::Lit::CStr(_)),
+        ..
+    }) = e
+    {
+        quote! { &(::litmask::mask!(#lit)) }
+    } else {
+        quote! { &(#e) }
     }
 }
 

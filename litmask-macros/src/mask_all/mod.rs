@@ -14,9 +14,11 @@
 //!   never reach the rewrite path.
 //! - Inside `mask!` / `mask_format!` / `unmasked!` / `weak_mask!`: skip;
 //!   the user has already made an explicit choice.
-//! - Inside `dbg!` / `stringify!` / `assert_eq!` / `assert_ne!` (no
-//!   custom message form): skip; the literal is used for diagnostic
-//!   text rather than embedded plaintext.
+//! - Inside `dbg!` / `stringify!`: skip with a warning; they emit the
+//!   literal's source text, which masking cannot hide.
+//! - Inside a recognized macro's writer, assert operands, or format
+//!   arguments: walked like any expression. `syn` sees a macro body as
+//!   opaque tokens, so these are parsed and visited explicitly.
 //!
 //! Every skip that prevents a literal from being masked emits a
 //! ghost-deprecation warning so the user can grep cargo's output for
@@ -142,10 +144,10 @@ fn process_module(m: &mut syn::ItemMod, strict: bool) {
 #[derive(Default)]
 struct MaskAllWalker {
     /// Depth inside a `SkipExplicit` (`mask!` / `mask_format!` /
-    /// `unmasked!` / `weak_mask!`) or `SkipDiagnostic` (`dbg!` /
-    /// `stringify!` / bare `assert*!` family / `compile_error!` /
-    /// `cfg!` / `file!` / `line!` / `column!` / `module_path!`)
-    /// macro. Children inside these are not rewritten.
+    /// `unmasked!` / `weak_mask!`) or `SkipDiagnostic`
+    /// (`compile_error!` / `cfg!` / `line!` / `column!` /
+    /// `module_path!` / `debug_assert*!`) macro. Children inside these
+    /// are not rewritten.
     skip_macro_depth: usize,
     /// Depth inside a `const` initializer expression.
     const_depth: usize,
@@ -219,8 +221,49 @@ impl MaskAllWalker {
                 }
                 None
             }
+            MacroFamily::AssertNoMessage => self.walk_macro_args(em),
+            MacroFamily::Echo => {
+                for lit_span in string_literal_spans(&em.mac.tokens) {
+                    self.skipped
+                        .push(SkipRecord::from_span(SkipReason::EchoMacro, lit_span));
+                }
+                None
+            }
             MacroFamily::SkipExplicit | MacroFamily::SkipDiagnostic => None,
         }
+    }
+
+    /// Visit each comma-separated expression argument of `em` like any
+    /// other expression and re-emit the call with its own path. A body
+    /// that does not parse as expressions is left for rustc to report.
+    fn walk_macro_args(&mut self, em: &syn::ExprMacro) -> Option<Expr> {
+        use syn::parse::Parser as _;
+        let mut args = syn::punctuated::Punctuated::<Expr, syn::Token![,]>::parse_terminated
+            .parse2(em.mac.tokens.clone())
+            .ok()?;
+        // Bare `assert!(cond)` panics with "assertion failed: <cond source
+        // text>", so a literal in `cond` reaches the binary through that
+        // text even once masked. Supply the same message, masked.
+        let message = (em.mac.path.segments.last()?.ident == "assert"
+            && args.len() == 1
+            && !string_literal_spans(&quote! { #args }).is_empty())
+        .then(|| {
+            let cond = &args[0];
+            syn::LitStr::new(
+                &format!("assertion failed: {}", quote! { #cond }),
+                cond.span(),
+            )
+        });
+        for arg in &mut args {
+            self.visit_expr_mut(arg);
+        }
+        let mut rewritten = em.clone();
+        rewritten.mac.tokens = if let Some(message) = message {
+            quote! { #args, "{}", ::litmask::mask!(#message) }
+        } else {
+            quote! { #args }
+        };
+        Some(Expr::Macro(rewritten))
     }
 
     /// Rewrite a "head, template, args..." macro, or record a skip.
@@ -242,7 +285,12 @@ impl MaskAllWalker {
         shape: RewriteShape,
     ) -> Option<Expr> {
         match classify_template(&em.mac.tokens, head_arity) {
-            TemplateParse::Literal(head_and_rest) => Some(build_rewrite(em, head_and_rest, shape)),
+            TemplateParse::Literal(mut head_and_rest) => {
+                for expr in head_and_rest.exprs_mut() {
+                    self.visit_expr_mut(expr);
+                }
+                Some(build_rewrite(em, head_and_rest, shape))
+            }
             TemplateParse::NonLiteral => {
                 self.skipped.push(SkipRecord::from_span(
                     SkipReason::NonLiteralTemplate,
@@ -560,6 +608,47 @@ mod tests {
         assert!(
             out.contains(r#"mask ! ("after")"#),
             "literal after a mask! expression is masked: {out}"
+        );
+    }
+
+    /// Literals inside a recognized macro's head and format args are
+    /// masked like any expression: left bare they are runtime plaintext.
+    #[test]
+    fn literals_in_macro_heads_and_args_are_masked() {
+        let out = process(
+            &quote! {
+                fn f(out: &mut String, v: &str) {
+                    writeln!(out, "{}", format!("{}", "nested")).unwrap();
+                    assert!(v != "cond", "{}", concat!("a", "b"));
+                    assert_eq!(v, "operand");
+                }
+            },
+            false,
+        );
+        for lit in ["nested", "cond", "operand"] {
+            assert!(out.contains(&format!("mask ! (\"{lit}\")")), "{lit}: {out}");
+        }
+        assert!(out.contains("mask_concat !"), "nested concat!: {out}");
+    }
+
+    /// Bare `assert!` puts its condition's source text in the panic
+    /// message; a literal there gets the same message, masked.
+    #[test]
+    fn bare_assert_with_a_literal_gets_a_masked_message() {
+        let out = process(&quote! { fn f(v: &str) { assert!(v != "secret"); } }, false);
+        assert!(
+            out.contains(r#"mask ! ("assertion failed: v != \"secret\"")"#),
+            "{out}"
+        );
+        let plain = process(&quote! { fn f(v: bool) { assert!(v); } }, false);
+        assert!(!plain.contains("assertion failed"), "{plain}");
+    }
+
+    #[test]
+    fn echo_macro_literals_record_a_skip() {
+        assert_eq!(
+            skip_reasons(&quote! { fn f() { dbg!("x"); let _ = stringify!("y"); } }),
+            [skip::SkipReason::EchoMacro, skip::SkipReason::EchoMacro]
         );
     }
 

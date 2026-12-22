@@ -1895,7 +1895,8 @@ let _ = _LITMASK_SKIP_<n>;
 
 into the rewritten output, where `<n>` is a per-module monotonic counter
 ensuring uniqueness and `<reason>` is a short ASCII tag (e.g.,
-`pattern_position`, `const_initializer`, `unrecognized_macro`). The `let _`
+`pattern_position`, `const_initializer`, `unrecognized_macro`,
+`echo_macro`). The `let _`
 reference triggers rustc's `deprecated` lint, which surfaces as a normal
 `warning: use of deprecated constant _LITMASK_SKIP_<n>: litmask: skipped
 literal at ...` in cargo output. Under `#[mask_all(strict)]`, the proc-macro
@@ -1967,11 +1968,19 @@ Excluded from rewriting:
   at panic sites by rustc's own emission, outside the proc-macro's
   reach — `mask_file!` documents this caveat (§2.1.8.3).
 
-§2.3.2.6 — `dbg!`, `stringify!`, `debug_assert!`/`debug_assert_eq!`/`debug_assert_ne!`,
-`assert_eq!`/`assert_ne!` (without custom message) SHALL be skipped without
-modification. The `debug_assert` family is excluded because release builds
-dead-code-eliminate the body, so masking would add runtime cost for no
-release-binary benefit.
+§2.3.2.6 — The `debug_assert!`/`debug_assert_eq!`/`debug_assert_ne!` family
+SHALL be skipped without modification: release builds dead-code-eliminate the
+body, so masking would add runtime cost for no release-binary benefit.
+`dbg!` and `stringify!` emit their argument's source text, so masking cannot
+hide a string literal there; each one SHALL be a skipped literal with the
+`echo_macro` tag. Every expression a recognized macro evaluates (the `write!`
+writer, assert conditions and operands, format arguments, with or without a
+custom message) SHALL be walked like any other expression. A bare
+`assert!(cond)` whose condition contains a string literal SHALL get the
+message `assertion failed: <cond>`, masked, because its default message
+embeds the condition's source text; token spacing in `<cond>` may differ
+from rustc's. `litmask/tests/library_output_scrub.rs` pins the absence of
+these literals from every output.
 
 §2.3.2.7 — User-defined or unrecognized macros SHALL have their literal
 arguments left unmasked, with a compile-time warning per skipped literal.
