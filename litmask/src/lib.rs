@@ -555,11 +555,12 @@ macro_rules! mask_write {
 /// use core::fmt::Write as _;
 /// let mut buf = String::new();
 /// litmask::mask_writeln!(&mut buf, "line {}", 1).unwrap();
-/// assert_eq!(buf, "line 1\n");
+/// litmask::mask_writeln!(&mut buf,).unwrap();
+/// assert_eq!(buf, "line 1\n\n");
 /// ```
 #[macro_export]
 macro_rules! mask_writeln {
-    ($dst:expr) => {
+    ($dst:expr $(,)?) => {
         ::core::writeln!($dst)
     };
     ($dst:expr, $($args:tt)*) => {
