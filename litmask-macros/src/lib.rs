@@ -520,6 +520,10 @@ pub fn weak_mask(input: TokenStream) -> TokenStream {
 /// then no longer type-checks; wrap a literal in `unmasked!` or restructure
 /// the expression.
 ///
+/// An attribute macro on an item inside the module, such as
+/// `#[tokio::main]`, receives the rewritten item: it sees `mask!("...")`
+/// with the literal in it. litmask does not check what that macro emits.
+///
 /// Literals are left untouched (with a per-occurrence warning) when:
 ///
 /// - The literal appears in a pattern position (`match`, `if let`,

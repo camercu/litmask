@@ -169,6 +169,16 @@ masks it. Other masked literal values are absent from every output.
 `litmask/tests/library_output_scrub.rs` checks both claims. Ship a
 library as source or rlib only to parties who may see its item names.
 
+## Attribute macros under `#[mask_all]`
+
+`#[mask_all]` runs before the attribute macros on the items inside its
+module, so such a macro receives each `mask!("...")` call with its literal.
+A macro that copies its input into its output as text, for example into a
+string it embeds, would carry that literal into the binary unmasked.
+`#[mask_all]` does not detect this and does not warn. A macro that
+re-emits the item as code, as `#[tokio::main]` does, leaves `mask!` in
+place.
+
 ## Error variant strings
 
 Auto-derived `Debug` impls produce short variant name strings
