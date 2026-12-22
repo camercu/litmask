@@ -40,7 +40,7 @@ mod derives;
 mod rewrite;
 mod skip;
 
-use attrs::{AttrContext, InertAttrs};
+use attrs::AttrContext;
 use classify::{MacroFamily, classify_macro};
 use rewrite::{
     RewriteShape, TemplateParse, build_rewrite, classify_template, maybe_rewrite_string_literal,
@@ -303,20 +303,25 @@ impl MaskAllWalker {
     /// rewrite reaches. `syn` sees a macro body as opaque tokens, so
     /// without this its literals would pass through unmasked and unflagged.
     fn record_macro_literals(&mut self, mac: &syn::Macro, reason: SkipReason) {
-        self.record_literals_outside(mac, reason, InertAttrs::None);
+        self.record_literals(mac, reason, false);
     }
 
-    /// Record a skip for each literal in `mac`'s tokens outside the
-    /// `inert` attribute groups, unless `mac` is one whose literals the
-    /// user already chose how to treat.
-    fn record_literals_outside(&mut self, mac: &syn::Macro, reason: SkipReason, inert: InertAttrs) {
+    /// Record a skip for each literal in `mac`'s tokens, leaving out
+    /// attribute groups with `skip_attributes`, unless `mac` is one
+    /// whose literals the user already chose how to treat.
+    fn record_literals(&mut self, mac: &syn::Macro, reason: SkipReason, skip_attributes: bool) {
         if matches!(
             classify_macro(mac),
             MacroFamily::SkipExplicit | MacroFamily::SkipDiagnostic
         ) {
             return;
         }
-        for lit_span in rewrite::literal_spans_outside(&mac.tokens, inert) {
+        let spans = if skip_attributes {
+            rewrite::literal_spans_outside_attributes(&mac.tokens)
+        } else {
+            string_literal_spans(&mac.tokens)
+        };
+        for lit_span in spans {
             self.skipped.push(SkipRecord::from_span(reason, lit_span));
         }
     }
@@ -328,15 +333,10 @@ impl MaskAllWalker {
     }
 
     /// [`Self::record_macro_literals`] for a macro in item position.
+    /// Where an attribute in its tokens ends up is unknown, so its
+    /// literals count too, unless the item is marked `#[unmasked_attrs]`.
     fn record_item_macro_literals(&mut self, mac: &syn::Macro) {
-        let name = mac
-            .path
-            .segments
-            .last()
-            .map(|seg| seg.ident.to_string())
-            .unwrap_or_default();
-        let inert = attrs::inert_attrs_for_item_macro(&name, &mac.tokens);
-        self.record_literals_outside(mac, SkipReason::UnrecognizedMacro, inert);
+        self.record_literals(mac, SkipReason::UnrecognizedMacro, self.attr_ctx.exempt);
     }
 
     /// Single dispatch for macro-family rewrites. Returns the
@@ -1115,59 +1115,57 @@ mod tests {
                 vec![UnrecognizedMacro],
             ),
             (quote! { compile_error!("s"); }, vec![]),
-            // Doc and compile-time attributes inside macro tokens never
-            // reach runtime output; other attributes may.
+            // Where an attribute in macro tokens ends up is unknown, so
+            // its literals count too, doc comments included.
+            (
+                quote! { thread_local! { #[doc = "Per-thread."] static C: u8 = 0; } },
+                vec![UnrecognizedMacro],
+            ),
+            (
+                quote! { macro_rules! m { () => { #[cfg(feature = "x")] fn g() {} } } },
+                vec![UnrecognizedMacro],
+            ),
+            (
+                quote! { macro_rules! m { () => { mod x { #![doc = "d"] } } } },
+                vec![UnrecognizedMacro],
+            ),
+            // `#[unmasked_attrs]` on the macro item keeps its attribute
+            // text as written, and nothing else.
             (
                 quote! {
-                    thread_local! {
-                        #[doc = "Per-thread."]
-                        static C: u8 = 0;
+                    #[unmasked_attrs]
+                    macro_rules! m {
+                        ($doc:literal) => { #[doc = $doc] #[doc = "d"] #[cfg(feature = "x")] fn g() {} };
                     }
                 },
                 vec![],
             ),
             (
-                quote! { macro_rules! m { () => { #[cfg(feature = "x")] fn g() {} } } },
+                quote! { #[unmasked_attrs] thread_local! { #[doc = "d"] static C: u8 = 0; } },
                 vec![],
             ),
             (
-                quote! { macro_rules! m { () => { #[error("e")] struct E; } } },
+                quote! { #[unmasked_attrs] macro_rules! m { () => { #[doc = "d"] "s" } } },
                 vec![UnrecognizedMacro],
             ),
             (
-                quote! { macro_rules! m { () => { mod x { #![doc = "d"] } } } },
+                quote! { impl T { #[unmasked_attrs] my! { #[doc = "d"] } } },
                 vec![],
             ),
-            // A doc comment a derive in the same body reads stays a skip.
+            // A macro called inside the body may turn any token into text.
             (
                 quote! {
-                    macro_rules! m { () => { #[doc = "d"] #[derive(clap::Parser)] struct S; } }
-                },
-                vec![UnrecognizedMacro],
-            ),
-            // A macro called inside the body may do the same.
-            (
-                quote! {
+                    #[unmasked_attrs]
                     macro_rules! m { () => { const S: &str = stringify!(#[doc = "x"]); } }
                 },
                 vec![UnrecognizedMacro],
             ),
             (
-                quote! { thread_local! { static A: &str = stringify!(#[cfg(feature = "x")]); } },
-                vec![UnrecognizedMacro],
-            ),
-            (
-                quote! { macro_rules! m { () => { leaky! { #[doc = "x"] } } } },
-                vec![UnrecognizedMacro],
-            ),
-            // A derive passed in as a fragment may read the body's docs.
-            (
                 quote! {
-                    macro_rules! m {
-                        ($(#[$a:meta])*) => { $(#[$a])* #[doc = "d"] pub struct S; }
-                    }
+                    #[unmasked_attrs]
+                    thread_local! { #[pm::arg_attr(#[cfg(feature = "x")])] static A: u8 = 0; }
                 },
-                vec![UnrecognizedMacro],
+                vec![],
             ),
             // A user macro may reinterpret an attribute's literal.
             (quote! { leaky! { #[doc = "d"] } }, vec![UnrecognizedMacro]),

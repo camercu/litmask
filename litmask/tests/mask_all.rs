@@ -726,6 +726,23 @@ mod macro_operands {
         }
     }
 
+    #[litmask::unmasked_attrs]
+    macro_rules! documented {
+        ($name:ident) => {
+            /// Generated.
+            pub fn $name() -> u8 {
+                1
+            }
+        };
+    }
+    documented!(generated);
+
+    #[litmask::unmasked_attrs]
+    thread_local! {
+        /// Per-thread.
+        pub static COUNTER: std::cell::Cell<u8> = const { std::cell::Cell::new(2) };
+    }
+
     /// The nested fn runs at runtime, so its literal is masked.
     pub const fn nested_in_const_fn() -> fn() -> String {
         fn inner() -> String {
@@ -781,4 +798,11 @@ fn bare_assert_with_a_literal_keeps_its_panic_message() {
 #[test]
 fn fn_nested_in_const_fn_is_masked() {
     assert_eq!(macro_operands::nested_in_const_fn()(), "nested");
+}
+
+/// Under `#[unmasked_attrs]`, strict keeps doc comments in item macros.
+#[test]
+fn marked_item_macros_keep_their_docs() {
+    assert_eq!(macro_operands::generated(), 1);
+    assert_eq!(macro_operands::COUNTER.with(std::cell::Cell::get), 2);
 }

@@ -7,7 +7,6 @@
 use proc_macro2::TokenStream as TokenStream2;
 use quote::{format_ident, quote};
 
-use super::attrs::InertAttrs;
 use syn::{Expr, ExprLit, Lit};
 
 /// Build the rewritten expression for a macro whose template parsed as
@@ -198,29 +197,26 @@ pub(super) fn maybe_rewrite_string_literal(expr: &Expr) -> Option<Expr> {
 /// points at the literal, not at the macro path.
 pub(super) fn string_literal_spans(tokens: &TokenStream2) -> Vec<proc_macro2::Span> {
     let mut out = Vec::new();
-    collect_string_literal_spans(tokens, InertAttrs::None, &mut out);
+    collect_string_literal_spans(tokens, false, &mut out);
     out
 }
 
-/// [`string_literal_spans`] leaving out literals in the `inert`
-/// attribute groups.
-pub(super) fn literal_spans_outside(
-    tokens: &TokenStream2,
-    inert: InertAttrs,
-) -> Vec<proc_macro2::Span> {
+/// [`string_literal_spans`] for a macro the user marked
+/// `#[unmasked_attrs]`: literals in its attribute groups are left out.
+pub(super) fn literal_spans_outside_attributes(tokens: &TokenStream2) -> Vec<proc_macro2::Span> {
     let mut out = Vec::new();
-    collect_string_literal_spans(tokens, inert, &mut out);
+    collect_string_literal_spans(tokens, true, &mut out);
     out
 }
 
 /// Every string-shaped literal token, `mask!` arguments included: a
 /// macro the walker does not evaluate may echo its tokens as text.
-/// Literals in an attribute group `inert` covers are left out, except
-/// inside a macro call (`name!(..)`): that macro may turn any of its
-/// tokens into text.
+/// With `skip_attributes`, literals in `#[..]` and `#![..]` groups are
+/// left out, except inside a macro call (`name!(..)`): that macro may
+/// turn any of its tokens into text.
 fn collect_string_literal_spans(
     tokens: &TokenStream2,
-    inert: InertAttrs,
+    skip_attributes: bool,
     out: &mut Vec<proc_macro2::Span>,
 ) {
     use proc_macro2::{Delimiter, TokenTree};
@@ -245,13 +241,10 @@ fn collect_string_literal_spans(
                 }
             }
             TokenTree::Group(g) => {
-                let skipped = attribute_group
-                    && g.delimiter() == Delimiter::Bracket
-                    && syn::parse2::<syn::Meta>(g.stream())
-                        .is_ok_and(|meta| inert.covers(meta.path()));
+                let skipped =
+                    skip_attributes && attribute_group && g.delimiter() == Delimiter::Bracket;
                 if !skipped {
-                    let inner = if macro_call { InertAttrs::None } else { inert };
-                    collect_string_literal_spans(&g.stream(), inner, out);
+                    collect_string_literal_spans(&g.stream(), skip_attributes && !macro_call, out);
                 }
             }
             _ => {}
