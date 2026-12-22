@@ -17,6 +17,8 @@ use quote::{ToTokens, quote};
 use syn::punctuated::Punctuated;
 use syn::{Attribute, Meta, Path, Token};
 
+use super::names;
+
 /// Marker attribute that opts a single item out of derive-swapping.
 /// `#[mask_all]` strips it before emit; outside a `#[mask_all]` module
 /// the `unmasked_derive` attribute macro expands it to an identity
@@ -65,19 +67,18 @@ pub(super) fn rewrite_derives(attrs: &mut [Attribute], serde_enabled: bool) {
 
 fn rewrite_meta(meta: &mut Meta, serde_enabled: bool) {
     let Meta::List(list) = meta else { return };
-    if list.path.is_ident("derive") {
+    if names::path_is(&list.path, "derive") {
         let Ok(paths) = list.parse_args_with(Punctuated::<Path, Token![,]>::parse_terminated)
         else {
             return;
         };
         let rewritten = paths.into_iter().map(|path| {
-            path.segments
-                .last()
-                .and_then(|seg| masked_counterpart(&seg.ident.to_string(), serde_enabled))
+            names::last_name(&path)
+                .and_then(|name| masked_counterpart(&name, serde_enabled))
                 .unwrap_or(path)
         });
         list.tokens = quote!(#(#rewritten),*);
-    } else if list.path.is_ident("cfg_attr") {
+    } else if names::path_is(&list.path, "cfg_attr") {
         // The first entry is the predicate; the rest are attributes.
         let Ok(mut metas) = list.parse_args_with(Punctuated::<Meta, Token![,]>::parse_terminated)
         else {

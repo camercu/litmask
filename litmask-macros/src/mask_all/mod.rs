@@ -37,6 +37,7 @@ use crate::common::{FailTag, compile_error};
 mod attrs;
 mod classify;
 mod derives;
+mod names;
 mod rewrite;
 mod skip;
 
@@ -391,7 +392,7 @@ impl MaskAllWalker {
         // Bare `assert!(cond)` panics with "assertion failed: <cond source
         // text>", so a literal in `cond` reaches the binary through that
         // text even once masked. Supply the same message, masked.
-        let name = &em.mac.path.segments.last()?.ident;
+        let name = names::last_name(&em.mac.path)?;
         let message = ((name == "assert" || name == "debug_assert")
             && args.len() == 1
             && !string_literal_spans(&quote! { #args }).is_empty())
@@ -1477,6 +1478,33 @@ mod tests {
             let out = process(&body, true);
             assert!(!out.contains("unmasked_attrs"), "marker kept: {out}");
         }
+    }
+
+    #[test]
+    fn raw_identifiers_name_the_same_macros_derives_and_attributes() {
+        // rustc treats `r#x` and `x` as one name; so must every match.
+        let out = process(&quote! { #[derive(r#Debug)] pub struct S; }, true);
+        assert!(out.contains("MaskDebug"), "{out}");
+        let out = process(&quote! { #[r#derive(Debug)] pub struct S; }, true);
+        assert!(out.contains("MaskDebug"), "{out}");
+        let out = process(&quote! { pub fn f(v: &str) { r#assert!(v != "x"); } }, true);
+        assert!(
+            out.contains("assertion failed"),
+            "masked message added: {out}"
+        );
+        let out = process(
+            &quote! { #[r#unmasked_attrs] #[x("s")] pub fn g() {} },
+            true,
+        );
+        assert!(!out.contains("unmasked_attrs"), "{out}");
+        assert_eq!(
+            skip_reasons(&quote! {
+                #[r#unmasked_attrs] #[x("s")] pub fn g() {}
+                #[r#cfg(feature = "x")] pub fn h() {}
+                #[r#allow(unused, reason = "x")] pub fn i() {}
+            }),
+            []
+        );
     }
 
     #[test]

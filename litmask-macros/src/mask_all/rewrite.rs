@@ -220,7 +220,6 @@ fn collect_string_literal_spans(
     out: &mut Vec<proc_macro2::Span>,
 ) {
     use proc_macro2::{Delimiter, TokenTree};
-    use syn::ext::IdentExt as _;
     let is_bang = |tt: &TokenTree| matches!(tt, TokenTree::Punct(p) if p.as_char() == '!');
     let mut after_pound = false;
     let mut after_hash = false;
@@ -231,7 +230,7 @@ fn collect_string_literal_spans(
         let echo_group = echo_call;
         echo_call = after_echo_name && is_bang(&tt);
         after_echo_name = matches!(&tt, TokenTree::Ident(i)
-            if super::classify::writes_tokens_as_text(&i.unraw().to_string()));
+            if super::classify::writes_tokens_as_text(&super::names::name(i)));
         // `#[` or `#![`, not `#!![`.
         let prev_hash = after_hash;
         after_hash = matches!(&tt, TokenTree::Punct(p) if p.as_char() == '#');

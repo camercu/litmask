@@ -11,6 +11,8 @@ use quote::ToTokens;
 use syn::punctuated::Punctuated;
 use syn::{Attribute, Meta, Path, Token};
 
+use super::names;
+
 /// What an item's derives and attributes imply for the attributes on
 /// it and inside it. The default fits an item with neither.
 #[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
@@ -35,12 +37,7 @@ pub(super) const ATTRS_OPT_OUT: &str = "unmasked_attrs";
 /// True when `attr` is the bare-path marker `name`, matched on the last
 /// segment so `#[litmask::name]` counts too.
 pub(super) fn is_marker(attr: &Attribute, name: &str) -> bool {
-    matches!(attr.meta, Meta::Path(_))
-        && attr
-            .path()
-            .segments
-            .last()
-            .is_some_and(|seg| seg.ident == name)
+    matches!(attr.meta, Meta::Path(_)) && names::last_name(attr.path()).is_some_and(|n| n == name)
 }
 
 /// Strip the marker `name` from `attrs`, returning whether it was there.
@@ -77,7 +74,7 @@ impl AttrContext {
         }
         let names: Vec<String> = derive_paths(attrs)
             .iter()
-            .filter_map(|path| path.segments.last().map(|seg| seg.ident.to_string()))
+            .filter_map(names::last_name)
             .collect();
         let has = |wanted: &[&str]| names.iter().any(|n| wanted.contains(&n.as_str()));
         Self {
@@ -106,7 +103,7 @@ fn is_doc_blind_macro(path: &Path) -> bool {
     let written = path
         .segments
         .iter()
-        .map(|seg| seg.ident.to_string())
+        .map(|seg| names::name(&seg.ident))
         .collect::<Vec<_>>()
         .join("::");
     DOC_BLIND_ATTRIBUTE_MACROS.contains(&written.as_str())
@@ -194,7 +191,7 @@ enum AttrKind {
 }
 
 fn kind(path: &Path) -> AttrKind {
-    let Some(first) = path.segments.first().map(|seg| seg.ident.to_string()) else {
+    let Some(first) = path.segments.first().map(|seg| names::name(&seg.ident)) else {
         return AttrKind::Runtime;
     };
     if path.segments.len() > 1 {
@@ -217,7 +214,7 @@ fn kind(path: &Path) -> AttrKind {
 /// attributes after its predicate, recursively.
 fn effective_metas(meta: &Meta, out: &mut Vec<Meta>) {
     if let Meta::List(list) = meta
-        && list.path.is_ident("cfg_attr")
+        && names::path_is(&list.path, "cfg_attr")
         && let Ok(metas) = list.parse_args_with(Punctuated::<Meta, Token![,]>::parse_terminated)
     {
         for nested in metas.iter().skip(1) {
@@ -236,7 +233,7 @@ fn derive_paths(attrs: &[Attribute]) -> Vec<Path> {
     metas
         .iter()
         .filter_map(|meta| match meta {
-            Meta::List(list) if list.path.is_ident("derive") => list
+            Meta::List(list) if names::path_is(&list.path, "derive") => list
                 .parse_args_with(Punctuated::<Path, Token![,]>::parse_terminated)
                 .ok(),
             _ => None,
@@ -271,9 +268,7 @@ pub(super) fn plain_serde_derive_spans(attrs: &[Attribute]) -> Vec<Span> {
     derive_paths(attrs)
         .iter()
         .filter(|path| {
-            path.segments
-                .last()
-                .is_some_and(|seg| seg.ident == "Serialize" || seg.ident == "Deserialize")
+            names::last_name(path).is_some_and(|n| n == "Serialize" || n == "Deserialize")
         })
         .map(syn::spanned::Spanned::span)
         .collect()

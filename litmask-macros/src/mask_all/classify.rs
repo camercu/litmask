@@ -138,8 +138,7 @@ pub(super) fn classify_macro(mac: &syn::Macro) -> MacroFamily {
 /// The macro's name without a raw-identifier prefix: `r#stringify!`
 /// is `stringify!`.
 fn macro_last_segment(mac: &syn::Macro) -> Option<String> {
-    use syn::ext::IdentExt as _;
-    Some(mac.path.segments.last()?.ident.unraw().to_string())
+    super::names::last_name(&mac.path)
 }
 
 /// Whether the macro named `name` (unraw) writes any of its tokens,
