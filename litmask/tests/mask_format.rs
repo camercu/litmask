@@ -186,3 +186,13 @@ fn mask_format_argument_temporaries_outlive_formatting() {
     let s = mask_format!("{}", String::from("temp").as_str());
     assert_eq!(s, format!("{}", String::from("temp").as_str()));
 }
+
+/// `.*` takes its precision from the next positional argument, before
+/// the value, exactly as `format!` does.
+#[test]
+fn mask_format_star_precision_matches_format() {
+    let s = mask_format!("{:.*} {0:0>2$}", 2, 2.867, 4);
+    assert_eq!(s, format!("{:.*} {0:0>2$}", 2, 2.867, 4));
+    let named = mask_format!("{x:.*}|{}", 1, 9, x = 1.25);
+    assert_eq!(named, format!("{x:.*}|{}", 1, 9, x = 1.25));
+}

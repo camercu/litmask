@@ -144,8 +144,10 @@ fn parse_placeholder_body(
     next_auto: &mut usize,
 ) -> Result<ParsedPlaceholder, TemplateParseError> {
     let header = consume_placeholder_header(chars)?;
+    // A `.*` precision takes the next auto-positional before an implicit
+    // value does, so the spec resolves first.
+    let (spec_raw, spec_refs) = consume_placeholder_spec(chars, next_auto)?;
     let value = resolve_value_ref(&header, next_auto)?;
-    let (spec_raw, spec_refs) = consume_placeholder_spec(chars)?;
     Ok(ParsedPlaceholder {
         value,
         spec_refs,
@@ -175,13 +177,17 @@ fn resolve_value_ref(
     next_auto: &mut usize,
 ) -> Result<TemplateRef, TemplateParseError> {
     if header.is_empty() {
-        let i = *next_auto;
-        *next_auto = next_auto
-            .checked_add(1)
-            .ok_or(TemplateParseError::TooManyAutoPositional)?;
-        return Ok(TemplateRef::Positional(i));
+        return take_auto(next_auto).map(TemplateRef::Positional);
     }
     classify_token(header, || TemplateParseError::InvalidPositionalIndex)
+}
+
+fn take_auto(next_auto: &mut usize) -> Result<usize, TemplateParseError> {
+    let i = *next_auto;
+    *next_auto = next_auto
+        .checked_add(1)
+        .ok_or(TemplateParseError::TooManyAutoPositional)?;
+    Ok(i)
 }
 
 /// Classify a non-empty token as a positional index (all-digit) or a
@@ -202,8 +208,12 @@ fn classify_token(
     }
 }
 
+/// Read the spec up to `}`. A `.*` precision is rewritten to the
+/// explicit `.<N>$` form for the next auto-positional `N`, so later
+/// stages only see `<token>$` references.
 fn consume_placeholder_spec(
     chars: &mut core::iter::Peekable<core::str::Chars<'_>>,
+    next_auto: &mut usize,
 ) -> Result<(String, Vec<TemplateRef>), TemplateParseError> {
     match chars.next() {
         Some(':') => {}
@@ -221,6 +231,13 @@ fn consume_placeholder_spec(
         match c {
             '}' => break,
             '{' => return Err(TemplateParseError::NestedBrace),
+            '*' if spec_raw.ends_with('.') => {
+                let i = take_auto(next_auto)?;
+                spec_raw.push_str(&i.to_string());
+                spec_raw.push('$');
+                spec_refs.push(TemplateRef::Positional(i));
+                token.clear();
+            }
             _ => {
                 spec_raw.push(c);
                 if is_token_char(c) {
@@ -433,6 +450,24 @@ mod tests {
     }
 
     // ── dynamic width / precision ───────────────────────────────
+
+    #[test]
+    fn star_precision_takes_the_next_positional_before_the_value() {
+        let (_, phs) = parse_mask_format_template("{:.*} {x:.*} {}").unwrap();
+        assert_eq!(phs[0].spec_raw, ".0$");
+        assert!(matches!(phs[0].spec_refs[..], [TemplateRef::Positional(0)]));
+        assert!(matches!(phs[0].value, TemplateRef::Positional(1)));
+        assert_eq!(phs[1].spec_raw, ".2$");
+        assert!(matches!(&phs[1].value, TemplateRef::Named(n) if n == "x"));
+        assert!(matches!(phs[2].value, TemplateRef::Positional(3)));
+    }
+
+    #[test]
+    fn star_fill_is_not_precision() {
+        let (_, phs) = parse_mask_format_template("{:*>5}").unwrap();
+        assert_eq!(phs[0].spec_raw, "*>5");
+        assert!(phs[0].spec_refs.is_empty());
+    }
 
     #[test]
     fn dynamic_width_named() {
