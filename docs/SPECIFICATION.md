@@ -2024,7 +2024,8 @@ swapping SHALL be a skip tagged `plain_derive`.
 §2.3.3.2 — Under `#[mask_all(strict)]`, every string literal in the
 attributed module MUST be masked by the substitution table, marked with
 `unmasked!()`, or be one of these exemptions: an attribute exempt under
-§2.3.2.8; an argument of litmask's masking macros, `weak_mask!`, or
+§2.3.2.8; a literal argument of litmask's masking macros other than
+`mask_format!` and the print, write, and panic wrappers, of `weak_mask!`, or
 `compile_error!`, `cfg!`, `line!`, `column!`, and `module_path!`; or a literal
 covered by `#[unmasked_attrs]` or `#[unmasked_derive]`. Every other skip,
 pattern and const positions included, is an error. Macros, derives, and

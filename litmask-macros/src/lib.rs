@@ -489,12 +489,16 @@ pub fn weak_mask(input: TokenStream) -> TokenStream {
 /// - `compile_error!`, `cfg!`, `line!`, `column!`, and `module_path!`
 ///   are skipped silently: they take no runtime string literal.
 ///   `module_path!` expands to the module's path, which is not masked.
+/// - litmask's print, write, and panic wrappers (`mask_println!`,
+///   `mask_write!`, `mask_panic!`, ...) are walked like the std macros
+///   they wrap.
 /// - A macro path through `std`, `core`, `alloc`, or `litmask`
 ///   (`std::format!`, `::core::panic!`) is recognized like its bare
-///   name and keeps its written path. Any other qualified path, such as
-///   `$crate::println!` or a crate's `pretty_assertions::assert_eq!`,
-///   is a user macro: import it and call it bare, or hoist its literal
-///   into a masked `let`, to have its literals masked.
+///   name. A wrapped print, write, panic, or assert call keeps its
+///   written path. Any other qualified path, such as `$crate::println!`
+///   or `pretty_assertions::assert_eq!`, is a user macro and its
+///   literals are skips. Hoist such a literal into a `let` first, where
+///   it is masked; calling the macro bare instead trusts it by name.
 ///
 /// # Return-type side effects
 ///
@@ -530,7 +534,9 @@ pub fn weak_mask(input: TokenStream) -> TokenStream {
 /// An attribute macro written above `#[mask_all]` runs first and sees the
 /// module unmasked, so write `#[mask_all]` as the module's first attribute.
 ///
-/// Literals are left untouched (with a per-occurrence warning) when:
+/// Literals are left untouched when the cases below apply. Each is a
+/// per-occurrence warning, or an error under strict, except the explicit
+/// macros, which are trusted silently:
 ///
 /// - The literal appears in a pattern position (`match`, `if let`,
 ///   `while let`) — patterns cannot accept macro invocations.
@@ -539,10 +545,12 @@ pub fn weak_mask(input: TokenStream) -> TokenStream {
 ///   array length, a const generic argument or parameter default, or an
 ///   enum discriminant — `mask!()` returns a
 ///   runtime value and cannot be evaluated at compile time.
-/// - The literal is an argument to `mask!`, another litmask `mask_*`
-///   macro, `unmasked!`, or `weak_mask!` — the user has already chosen
-///   explicitly. These are recognized by name.
-///   (`mask_format!` arguments are walked like `format!`'s.)
+/// - The literal is an argument to `mask!`, `mask_stack!`, the
+///   `mask_concat!` / `mask_env!` / `mask_option_env!` / `mask_file!` /
+///   `mask_include_*!` family, `unmasked!`, or `weak_mask!` — the user
+///   has already chosen explicitly. These are recognized by name, with
+///   no warning. (`mask_format!` and the print, write, and panic
+///   wrappers have their arguments walked.)
 /// - The literal is an argument to `dbg!` or `stringify!`, which emit
 ///   their argument's source text as plaintext whether or not it is
 ///   masked.

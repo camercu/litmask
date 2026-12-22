@@ -194,8 +194,9 @@ derives, and attributes by the names written in the source. A macro
 imported or defined under the name of one it knows, such as
 `use leak_attr as test;`, `use DocLeak as Hash;`, a local
 `macro_rules! line`, or a local `mod std` whose `println` re-exports
-another macro, is treated as the one it shadows. Only a path that starts
-with `::`, such as `::std::println!`, cannot be shadowed this way. Its literals or
+another macro, is treated as the one it shadows. A path that starts with
+`::` is shadowed only by an `extern crate x as std;` (or `core`, `alloc`,
+`litmask`) rename. Its literals or
 the doc comments it reads can then reach the binary without a warning,
 under strict too.
 
