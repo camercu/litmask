@@ -452,6 +452,14 @@ impl MaskAllWalker {
                 None
             }
             TemplateParse::Absent => None,
+            TemplateParse::HeadsOnly(mut heads) => {
+                for expr in &mut heads {
+                    self.visit_operand(expr);
+                }
+                let mut rewritten = em.clone();
+                rewritten.mac.tokens = quote! { #(#heads),* };
+                Some(Expr::Macro(rewritten))
+            }
         }
     }
 }
@@ -1604,6 +1612,31 @@ mod tests {
         assert_eq!(
             skip_reasons(&quote! { pub fn g() { defmt::println!("x {}", 1); } }),
             [skip::SkipReason::UnrecognizedMacro]
+        );
+    }
+
+    #[test]
+    fn wrapper_macro_arguments_and_writers_are_walked() {
+        for call in [
+            quote!(litmask::mask_println!("t {}", f("x"))),
+            quote!(mask_eprint!("t {}", f("x"))),
+            quote!(mask_panic!("t {}", f("x"))),
+            quote!(mask_todo!("t {}", f("x"))),
+            quote!(mask_unimplemented!("t {}", f("x"))),
+            quote!(mask_unreachable!("t {}", f("x"))),
+            quote!(mask_write!(w(f("x")), "t")),
+            quote!(mask_writeln!(w(f("x")))),
+            // A writer with no template, std or litmask's, is walked too.
+            quote!(writeln!(w(f("x")))),
+            quote!(writeln!(w(f("x")),)),
+            quote!(mask_writeln!(w(f("x")),)),
+        ] {
+            let out = process(&quote! { pub fn g() { #call; } }, true);
+            assert!(out.contains("mask ! (\"x\")"), "{out}");
+        }
+        assert_eq!(
+            skip_reasons(&quote! { pub fn h() { mask_println!("{}", stringify!("s")); } }),
+            [skip::SkipReason::EchoMacro]
         );
     }
 

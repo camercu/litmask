@@ -756,6 +756,13 @@ mod macro_operands {
         use std::fmt::Write as _;
         let mut out = String::new();
         litmask::mask_write!(&mut out, "w {}", "x").unwrap();
+        litmask::mask_write!(&mut out, " {}", String::from("y")).unwrap();
+        litmask::mask_writeln!(pick(&mut out, "z")).unwrap();
+        out
+    }
+
+    fn pick<'a>(out: &'a mut String, tag: &str) -> &'a mut String {
+        out.push_str(tag);
         out
     }
 
@@ -827,5 +834,5 @@ fn marked_item_macros_keep_their_docs() {
 /// litmask's write wrappers mask their own literals: strict accepts them.
 #[test]
 fn mask_write_in_strict_module() {
-    assert_eq!(macro_operands::mask_written(), "w x");
+    assert_eq!(macro_operands::mask_written(), "w x yz\n");
 }

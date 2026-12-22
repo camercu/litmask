@@ -87,6 +87,9 @@ pub(super) enum TemplateParse {
     /// left untouched with no warning so rustc surfaces any genuine
     /// error from the original invocation.
     Absent,
+    /// The head args with no template after them: `writeln!(w)` or
+    /// `writeln!(w,)`. The heads still run, so the walker masks them.
+    HeadsOnly(Vec<Expr>),
 }
 
 /// Classify a macro body as `head_args[..head_arity], template, rest`
@@ -100,11 +103,18 @@ pub(super) fn classify_template(tokens: &TokenStream2, head_arity: usize) -> Tem
         let mut heads: Vec<Expr> = Vec::with_capacity(head_arity);
         for _ in 0..head_arity {
             heads.push(input.parse()?);
+            if input.is_empty() {
+                break;
+            }
             input.parse::<syn::Token![,]>()?;
         }
-        // No template arg at all (e.g. `panic!()`): nothing to mask.
+        // No template arg at all (`panic!()`, `writeln!(w)`).
         if input.is_empty() {
-            return Ok(TemplateParse::Absent);
+            return Ok(if heads.is_empty() {
+                TemplateParse::Absent
+            } else {
+                TemplateParse::HeadsOnly(heads)
+            });
         }
         // Peek the template position: a non-`LitStr` here is the
         // warnable case, not a parse error. Drain the rest so the

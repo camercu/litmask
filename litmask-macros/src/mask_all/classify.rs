@@ -81,18 +81,6 @@ fn is_explicit(name: &str) -> bool {
             | "mask_include_str"
             | "mask_option_env"
             | "mask_stack"
-            // The print, write, and panic wrappers pass their template
-            // and arguments to `mask_format!`, which masks literals.
-            | "mask_eprint"
-            | "mask_eprintln"
-            | "mask_panic"
-            | "mask_print"
-            | "mask_println"
-            | "mask_todo"
-            | "mask_unimplemented"
-            | "mask_unreachable"
-            | "mask_write"
-            | "mask_writeln"
             | "unmasked"
             | "weak_mask"
     )
@@ -140,9 +128,15 @@ pub(super) fn classify_macro(mac: &syn::Macro) -> MacroFamily {
         }
         "format" | "mask_format" => MacroFamily::Format,
         name if is_explicit(name) => MacroFamily::SkipExplicit,
-        "println" | "eprintln" | "print" | "eprint" => MacroFamily::Output,
-        "write" | "writeln" => MacroFamily::Write,
-        "panic" | "todo" | "unimplemented" | "unreachable" => MacroFamily::Panic,
+        // litmask's print, write, and panic wrappers mask only their
+        // template and direct literal arguments, so they classify like
+        // the std macros they wrap: the writer and every argument
+        // expression are walked.
+        "println" | "eprintln" | "print" | "eprint" | "mask_println" | "mask_eprintln"
+        | "mask_print" | "mask_eprint" => MacroFamily::Output,
+        "write" | "writeln" | "mask_write" | "mask_writeln" => MacroFamily::Write,
+        "panic" | "todo" | "unimplemented" | "unreachable" | "mask_panic" | "mask_todo"
+        | "mask_unimplemented" | "mask_unreachable" => MacroFamily::Panic,
         // `format` matched its own arm above, so the shared counterpart
         // table only reaches here for the six §2.3.2 rewrite macros.
         name => match crate::common::masked_counterpart(name) {
