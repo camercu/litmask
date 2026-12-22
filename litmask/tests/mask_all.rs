@@ -696,6 +696,16 @@ mod macro_operands {
             } == 5
         );
         assert!((|| "closure")().len() == 7);
+        assert!({ "tail" }.len() == 4);
+        assert_eq!(
+            match opt {
+                Some(_) => "arm",
+                None => {
+                    "block arm"
+                }
+            },
+            "arm"
+        );
     }
 
     pub fn trailing_comma(v: &str) {

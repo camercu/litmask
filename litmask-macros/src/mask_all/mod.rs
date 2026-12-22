@@ -160,8 +160,8 @@ struct MaskAllWalker {
     /// `while let`, `let` LHS pattern).
     pattern_depth: usize,
     /// Depth inside an expression a recognized macro evaluates (an
-    /// assert operand, a format argument), outside any nested block or
-    /// closure. A literal there becomes `&*mask!(..)`: the temporary
+    /// assert operand, a format argument), outside any nested block,
+    /// match arm, or closure. A literal there becomes `&*mask!(..)`: the temporary
     /// lives to the end of the macro's statement, and the borrow keeps
     /// the literal's `&str` / `&[u8]` / `&CStr` shape for comparisons
     /// and patterns such as `starts_with`.
@@ -434,11 +434,18 @@ impl VisitMut for MaskAllWalker {
         }
     }
 
-    // A block or closure inside an operand ends the operand's statement
-    // scope: a temporary made there would not outlive its use.
+    // A block, match arm, or closure inside an operand ends the
+    // operand's statement scope: a temporary made there would not
+    // outlive its use.
     fn visit_block_mut(&mut self, block: &mut syn::Block) {
         let depth = std::mem::take(&mut self.operand_depth);
         visit_mut::visit_block_mut(self, block);
+        self.operand_depth = depth;
+    }
+
+    fn visit_arm_mut(&mut self, arm: &mut syn::Arm) {
+        let depth = std::mem::take(&mut self.operand_depth);
+        visit_mut::visit_arm_mut(self, arm);
         self.operand_depth = depth;
     }
 
