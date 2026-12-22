@@ -683,6 +683,21 @@ mod macro_operands {
         assert!(v != "forbidden");
     }
 
+    // Masked operands keep the borrowed type of the literal they replace.
+    pub fn borrowed_operands(opt: Option<&str>, owned: &String, bytes: &[u8]) {
+        assert_eq!(opt, Some("expected"));
+        assert!(owned.starts_with("exp"));
+        assert_eq!(owned, "expected");
+        assert_eq!(bytes, b"bytes");
+        assert!(
+            {
+                let local = "block";
+                local.len()
+            } == 5
+        );
+        assert!((|| "closure")().len() == 7);
+    }
+
     pub fn trailing_comma(v: &str) {
         assert!(v != "forbidden",);
     }
@@ -714,6 +729,11 @@ fn assert_message_arguments_stay_lazy() {
     }));
     assert_eq!(msg, "evaluated assert");
     assert_eq!(calls.get(), 1);
+}
+
+#[test]
+fn masked_operands_keep_borrowed_types() {
+    macro_operands::borrowed_operands(Some("expected"), &"expected".to_owned(), b"bytes");
 }
 
 #[test]

@@ -157,6 +157,13 @@ struct MaskAllWalker {
     /// Depth inside a `Pat` (match arm pattern, `if let`,
     /// `while let`, `let` LHS pattern).
     pattern_depth: usize,
+    /// Depth inside an expression a recognized macro evaluates (an
+    /// assert operand, a format argument), outside any nested block or
+    /// closure. A literal there becomes `&*mask!(..)`: the temporary
+    /// lives to the end of the macro's statement, and the borrow keeps
+    /// the literal's `&str` / `&[u8]` / `&CStr` shape for comparisons
+    /// and patterns such as `starts_with`.
+    operand_depth: usize,
     /// `#[mask_all(strict)]` (§2.3.3.1): every skip becomes a hard
     /// `compile_error!` instead of a ghost-deprecation warning.
     strict: bool,
@@ -207,6 +214,12 @@ impl MaskAllWalker {
         for lit_span in string_literal_spans(&mac.tokens) {
             self.skipped.push(SkipRecord::from_span(reason, lit_span));
         }
+    }
+
+    fn visit_operand(&mut self, expr: &mut Expr) {
+        self.operand_depth += 1;
+        self.visit_expr_mut(expr);
+        self.operand_depth -= 1;
     }
 
     /// Single dispatch for macro-family rewrites. Returns the
@@ -278,7 +291,7 @@ impl MaskAllWalker {
         let mut args: syn::punctuated::Punctuated<Expr, syn::Token![,]> =
             args.into_iter().collect();
         for arg in &mut args {
-            self.visit_expr_mut(arg);
+            self.visit_operand(arg);
         }
         let mut rewritten = em.clone();
         rewritten.mac.tokens = if let Some(message) = message {
@@ -311,7 +324,7 @@ impl MaskAllWalker {
         match classify_template(&em.mac.tokens, head_arity) {
             TemplateParse::Literal(mut head_and_rest) => {
                 for expr in head_and_rest.exprs_mut() {
-                    self.visit_expr_mut(expr);
+                    self.visit_operand(expr);
                 }
                 Some(build_rewrite(em, head_and_rest, shape))
             }
@@ -368,8 +381,26 @@ impl VisitMut for MaskAllWalker {
             self.skipped
                 .push(SkipRecord::from_span(reason, expr.span()));
         } else if self.skip_macro_depth == 0 {
-            *expr = rewritten;
+            *expr = if self.operand_depth > 0 {
+                syn::parse_quote! { &*#rewritten }
+            } else {
+                rewritten
+            };
         }
+    }
+
+    // A block or closure inside an operand ends the operand's statement
+    // scope: a temporary made there would not outlive its use.
+    fn visit_block_mut(&mut self, block: &mut syn::Block) {
+        let depth = std::mem::take(&mut self.operand_depth);
+        visit_mut::visit_block_mut(self, block);
+        self.operand_depth = depth;
+    }
+
+    fn visit_expr_closure_mut(&mut self, closure: &mut syn::ExprClosure) {
+        let depth = std::mem::take(&mut self.operand_depth);
+        visit_mut::visit_expr_closure_mut(self, closure);
+        self.operand_depth = depth;
     }
 
     fn visit_expr_macro_mut(&mut self, mac: &mut syn::ExprMacro) {

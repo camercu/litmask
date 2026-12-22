@@ -511,6 +511,10 @@ pub fn weak_mask(input: TokenStream) -> TokenStream {
 /// with `unmasked!(file!())` to opt that one position out of the
 /// rewrite and keep the stdlib return type.
 ///
+/// A literal in an assert operand or a format argument becomes
+/// `&*mask!(..)`, a borrow that lives to the end of that statement, so
+/// `assert_eq!(opt, Some("x"))` and `s.starts_with("x")` keep compiling.
+///
 /// Literals are left untouched (with a per-occurrence warning) when:
 ///
 /// - The literal appears in a pattern position (`match`, `if let`,
