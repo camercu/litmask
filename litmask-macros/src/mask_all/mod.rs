@@ -535,7 +535,7 @@ impl VisitMut for MaskAllWalker {
             ctx = ctx.with_item_attrs(attrs);
         }
         ctx.exempt |= marked || self.attr_ctx.exempt;
-        ctx.docs_reach_runtime |= self.attr_ctx.docs_reach_runtime;
+        ctx.unknown_reader |= self.attr_ctx.unknown_reader;
         let outer = std::mem::replace(&mut self.attr_ctx, ctx);
         // An item is its own evaluation context: a fn nested in a
         // `const fn` body or a `const` initializer runs at runtime.

@@ -24,9 +24,11 @@ pub(super) struct AttrContext {
     /// Its serde derives are litmask's masking ones, which mask
     /// `#[serde(rename = "...")]` text themselves.
     pub(super) serde_masked: bool,
-    /// It has a derive that may read doc comments, such as clap's
-    /// `Parser`, which turns them into help text.
-    pub(super) docs_reach_runtime: bool,
+    /// It, or an item around it, has a derive or attribute macro litmask
+    /// does not know, which may read its attributes: clap's `Parser`
+    /// turns doc comments into help text, and a schema derive reads
+    /// `#[serde(rename = "...")]`.
+    pub(super) unknown_reader: bool,
 }
 
 /// Marker attribute that exempts one item, and everything inside it,
@@ -59,7 +61,7 @@ impl AttrContext {
             .iter()
             .any(|meta| kind(meta.path()) == AttrKind::Runtime && !is_doc_blind_macro(meta.path()))
         {
-            self.docs_reach_runtime = true;
+            self.unknown_reader = true;
         }
         self
     }
@@ -87,7 +89,7 @@ impl AttrContext {
         Self {
             exempt: false,
             serde_masked: has_masked_serde && !has_plain_serde,
-            docs_reach_runtime: paths.iter().any(|p| {
+            unknown_reader: paths.iter().any(|p| {
                 !known(
                     p,
                     DOC_BLIND_DERIVES,
@@ -267,8 +269,8 @@ pub(super) fn runtime_literal_spans(attr: &Attribute, ctx: AttrContext) -> Vec<S
         .iter()
         .filter(|meta| match kind(meta.path()) {
             AttrKind::CompileTime | AttrKind::Derive => false,
-            AttrKind::Doc => ctx.docs_reach_runtime,
-            AttrKind::Serde => !ctx.serde_masked,
+            AttrKind::Doc => ctx.unknown_reader,
+            AttrKind::Serde => !ctx.serde_masked || ctx.unknown_reader,
             AttrKind::Runtime => true,
         })
         .flat_map(|meta| super::rewrite::string_literal_spans(&meta.to_token_stream()))
@@ -357,10 +359,14 @@ mod tests {
         assert_eq!(flagged(src.clone(), masked), 0);
         let docs = AttrContext {
             serde_masked: true,
-            docs_reach_runtime: true,
+            unknown_reader: true,
             ..plain
         };
-        assert_eq!(flagged(src.clone(), docs), 1, "doc read by a derive");
+        assert_eq!(
+            flagged(src.clone(), docs),
+            2,
+            "doc and serde text read by an unknown derive"
+        );
         let exempt = AttrContext {
             exempt: true,
             ..docs
@@ -385,7 +391,7 @@ mod tests {
         assert_eq!(
             ctx(quote! { #[cfg_attr(unix, derive(clap::Parser))] }),
             AttrContext {
-                docs_reach_runtime: true,
+                unknown_reader: true,
                 ..AttrContext::default()
             }
         );

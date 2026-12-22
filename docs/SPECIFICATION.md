@@ -2007,7 +2007,8 @@ tool consumes at compile time; `doc` unless the item it documents, or an item
 around it, has a derive outside the standard library, serde,
 and litmask, or an attribute neither rustc nor a tool consumes at compile time
 other than an attribute macro litmask knows does not read doc comments;
-`serde` where the type's serde derives are litmask's masking ones; every
+`serde` where the type's serde derives are litmask's masking ones and,
+as for `doc`, no other derive or attribute might read it; every
 attribute on a type marked `#[unmasked_derive]`, its fields, and its variants;
 and every attribute on or inside an item marked `#[unmasked_attrs]`. Derives inside `cfg_attr` SHALL be swapped like
 top-level ones. A plain `Serialize` or `Deserialize` derive left after
