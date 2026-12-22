@@ -514,6 +514,11 @@ pub fn weak_mask(input: TokenStream) -> TokenStream {
 /// A literal in an assert operand or a format argument becomes
 /// `&*mask!(..)`, a borrow that lives to the end of that statement, so
 /// `assert_eq!(opt, Some("x"))` and `s.starts_with("x")` keep compiling.
+/// Elsewhere, including inside a closure, block, or match arm in such an
+/// operand, a literal becomes an owned `String`. An expression that mixes
+/// one with a borrowed literal, such as `b.then(|| "a").unwrap_or("b")`,
+/// then no longer type-checks; wrap a literal in `unmasked!` or restructure
+/// the expression.
 ///
 /// Literals are left untouched (with a per-occurrence warning) when:
 ///
