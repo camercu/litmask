@@ -49,6 +49,7 @@ fn compile_fixtures() {
     t.compile_fail("tests/compile/mask_all_strict_non_literal_template_error.rs");
     t.compile_fail("tests/compile/mask_all_strict_echo_error.rs");
     t.compile_fail("tests/compile/mask_all_strict_unreached_macro_error.rs");
+    t.compile_fail("tests/compile/mask_all_strict_attribute_error.rs");
     t.compile_fail("tests/compile/mask_include_str_non_literal.rs");
     t.compile_fail("tests/compile/mask_include_str_missing_file.rs");
     t.compile_fail("tests/compile/mask_include_bytes_non_literal.rs");
