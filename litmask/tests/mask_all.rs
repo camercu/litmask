@@ -240,7 +240,7 @@ macro_rules! my_user_macro {
 }
 
 #[mask_all]
-mod user_macro_left_alone {
+mod user_macro_masked {
     pub fn fixture() -> &'static str {
         // `my_user_macro!` is user-defined; mask_all must leave its
         // literal argument intact (would otherwise type-mismatch the
@@ -252,7 +252,7 @@ mod user_macro_left_alone {
 #[test]
 fn mask_all_leaves_user_macro_literal_args_intact() {
     assert_eq!(
-        user_macro_left_alone::fixture(),
+        user_macro_masked::fixture(),
         "hafnium-quokka-4d3e72-mask-all-macro",
     );
 }
@@ -525,19 +525,15 @@ fn mask_all_unreachable_message_round_trips() {
     );
 }
 
-// ── debug_assert family — left alone (SkipDiagnostic) ──────────
+// ── debug_assert family — masked like assert ─────────────────
 //
-// The walker classifies `debug_assert!`, `debug_assert_eq!`, and
-// `debug_assert_ne!` as `SkipDiagnostic` regardless of the message
-// form: release builds dead-code-eliminate the body via
-// `cfg!(debug_assertions)`, so masking the message would only add
-// a `.rodata` blob and a runtime decrypt that's never observed in
-// shipping binaries. These tests pin that classification by
-// asserting the original (un-rewritten) panic-message behavior in
-// the debug profile that `cargo test` uses.
+// Debug binaries ship, and a release profile can enable debug
+// assertions, so the walker masks the `debug_assert` family like the
+// `assert` family. These tests pin that the panic message survives
+// the rewrite in the debug profile `cargo test` uses.
 
 #[mask_all]
-mod debug_assert_left_alone {
+mod debug_assert_masked {
     pub fn fixture_passing() {
         let x = 5;
         debug_assert!(x > 0, "x must be positive, got x={x}");
@@ -550,9 +546,9 @@ mod debug_assert_left_alone {
 }
 
 #[test]
-fn mask_all_leaves_debug_assert_untouched() {
-    debug_assert_left_alone::fixture_passing();
-    let msg = common::catch_panic_msg(debug_assert_left_alone::fixture_failing)
+fn mask_all_debug_assert_keeps_its_message() {
+    debug_assert_masked::fixture_passing();
+    let msg = common::catch_panic_msg(debug_assert_masked::fixture_failing)
         .expect("expected panic in debug build");
     assert!(
         msg.contains("x must be negative, got x=5"),
@@ -561,7 +557,7 @@ fn mask_all_leaves_debug_assert_untouched() {
 }
 
 #[mask_all]
-mod debug_assert_eq_left_alone {
+mod debug_assert_eq_masked {
     pub fn fixture_failing() {
         let x = 5;
         let y = 6;
@@ -570,8 +566,8 @@ mod debug_assert_eq_left_alone {
 }
 
 #[test]
-fn mask_all_leaves_debug_assert_eq_untouched() {
-    let msg = common::catch_panic_msg(debug_assert_eq_left_alone::fixture_failing)
+fn mask_all_debug_assert_eq_keeps_its_message() {
+    let msg = common::catch_panic_msg(debug_assert_eq_masked::fixture_failing)
         .expect("expected panic in debug build");
     assert!(
         msg.contains("expected equal, got x=5 y=6"),
@@ -580,7 +576,7 @@ fn mask_all_leaves_debug_assert_eq_untouched() {
 }
 
 #[mask_all]
-mod debug_assert_ne_left_alone {
+mod debug_assert_ne_masked {
     pub fn fixture_failing() {
         let x = 5;
         let y = 5;
@@ -589,8 +585,8 @@ mod debug_assert_ne_left_alone {
 }
 
 #[test]
-fn mask_all_leaves_debug_assert_ne_untouched() {
-    let msg = common::catch_panic_msg(debug_assert_ne_left_alone::fixture_failing)
+fn mask_all_debug_assert_ne_keeps_its_message() {
+    let msg = common::catch_panic_msg(debug_assert_ne_masked::fixture_failing)
         .expect("expected panic in debug build");
     assert!(
         msg.contains("expected unequal, got x=5 y=5"),

@@ -146,7 +146,7 @@ struct MaskAllWalker {
     /// Depth inside a `SkipExplicit` (`mask!` / `mask_format!` /
     /// `unmasked!` / `weak_mask!`) or `SkipDiagnostic`
     /// (`compile_error!` / `cfg!` / `line!` / `column!` /
-    /// `module_path!` / `debug_assert*!`) macro. Children inside these
+    /// `module_path!`) macro. Children inside these
     /// are not rewritten.
     skip_macro_depth: usize,
     /// Depth inside a `const` initializer expression.
@@ -244,7 +244,8 @@ impl MaskAllWalker {
         // Bare `assert!(cond)` panics with "assertion failed: <cond source
         // text>", so a literal in `cond` reaches the binary through that
         // text even once masked. Supply the same message, masked.
-        let message = (em.mac.path.segments.last()?.ident == "assert"
+        let name = &em.mac.path.segments.last()?.ident;
+        let message = ((name == "assert" || name == "debug_assert")
             && args.len() == 1
             && !string_literal_spans(&quote! { #args }).is_empty())
         .then(|| {
@@ -633,6 +634,19 @@ mod tests {
 
     /// Bare `assert!` puts its condition's source text in the panic
     /// message; a literal there gets the same message, masked.
+    #[test]
+    fn bare_debug_assert_with_a_literal_gets_a_masked_message() {
+        let out = process(
+            &quote! { fn f(v: &str) { debug_assert!(v != "secret"); } },
+            false,
+        );
+        assert!(
+            out.contains(r#"mask ! ("assertion failed: v != \"secret\"")"#),
+            "{out}"
+        );
+        assert!(out.contains("debug_assert !"), "{out}");
+    }
+
     #[test]
     fn bare_assert_with_a_literal_gets_a_masked_message() {
         let out = process(&quote! { fn f(v: &str) { assert!(v != "secret"); } }, false);

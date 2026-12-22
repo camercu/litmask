@@ -27,7 +27,7 @@ const APP: &str = "litmask_library_scrub_app";
 const ENV: &str = "LITMASK_LIBRARY_SCRUB_ENV";
 const OPTIONAL_ENV: &str = "LITMASK_LIBRARY_SCRUB_OPTIONAL";
 
-const LITERAL_MARKERS: [&str; 17] = [
+const LITERAL_MARKERS: [&str; 20] = [
     "literal-marker-5c1d",
     "format-marker-8e2a",
     "file-str-marker-3f9b",
@@ -45,6 +45,9 @@ const LITERAL_MARKERS: [&str; 17] = [
     "all-assert-bare-marker-d3a0",
     "all-nested-arg-marker-0e6f",
     "all-concat-arg-marker-5a17",
+    "all-debug-assert-cond-marker-29e4",
+    "all-debug-assert-msg-marker-f610",
+    "all-debug-assert-eq-marker-7bd3",
 ];
 
 const NAME_MARKERS: [&str; 11] = [
@@ -128,6 +131,9 @@ pub mod all {
         assert!(v != "all-assert-cond-marker-8c2d", "{}", "all-assert-msg-arg-marker-15fe");
         assert_eq!(v, "all-assert-eq-marker-47b9");
         assert!(v.is_empty() || v != "all-assert-bare-marker-d3a0");
+        debug_assert!(v != "all-debug-assert-cond-marker-29e4");
+        debug_assert!(!v.is_empty(), "{}", "all-debug-assert-msg-marker-f610");
+        debug_assert_ne!(v, "all-debug-assert-eq-marker-7bd3");
     }
     pub fn nested_arg() -> String {
         format!("{}", format!("{}", "all-nested-arg-marker-0e6f"))

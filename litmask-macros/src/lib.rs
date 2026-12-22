@@ -466,13 +466,9 @@ pub fn weak_mask(input: TokenStream) -> TokenStream {
 /// - `panic!` / `todo!` / `unimplemented!` / `unreachable!` with a
 ///   literal message are wrapped so the panic still fires with the
 ///   same message text at runtime.
-/// - `assert!` / `assert_eq!` / `assert_ne!` with a custom-message
-///   argument: the message is masked while the assertion still
-///   fires. The `debug_assert!` family is **not** masked — its
-///   body is dead-code-eliminated in release builds via
-///   `cfg!(debug_assertions)`, so masking would only add a
-///   `.rodata` blob and a runtime decrypt that's never observed in
-///   shipping binaries.
+/// - `assert!` / `assert_eq!` / `assert_ne!` and their `debug_assert`
+///   forms with a custom-message argument: the message is masked while
+///   the assertion still fires.
 /// - The following stdlib macros are rewritten to their dedicated
 ///   masking counterparts (the macro path is swapped; arguments
 ///   flow through unchanged):
@@ -490,10 +486,9 @@ pub fn weak_mask(input: TokenStream) -> TokenStream {
 ///   above are walked like any other expression, so their literals
 ///   are masked too. A bare `assert!(cond)` with a literal in `cond`
 ///   gets its default `assertion failed: <cond>` message, masked.
-/// - `compile_error!`, `cfg!`, `line!`, `column!`, `module_path!`, and
-///   **all** forms of the `debug_assert!` family are skipped silently:
-///   their literals never reach shipping binaries, or are
-///   dead-code-eliminated in release builds.
+/// - `compile_error!`, `cfg!`, `line!`, `column!`, and `module_path!`
+///   are skipped silently: they take no runtime string literal.
+///   `module_path!` expands to the module's path, which is not masked.
 /// - Qualified macro paths (`std::format!`, `core::dbg!`, etc.) are
 ///   recognized by matching the last path segment.
 ///

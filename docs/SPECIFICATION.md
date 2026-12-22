@@ -1969,8 +1969,8 @@ Excluded from rewriting:
   reach — `mask_file!` documents this caveat (§2.1.8.3).
 
 §2.3.2.6 — The `debug_assert!`/`debug_assert_eq!`/`debug_assert_ne!` family
-SHALL be skipped without modification: release builds dead-code-eliminate the
-body, so masking would add runtime cost for no release-binary benefit.
+SHALL be treated like the matching `assert` macro: debug binaries ship, and a
+release profile can enable debug assertions.
 `dbg!` and `stringify!` emit their argument's source text, so masking cannot
 hide a string literal there; each one SHALL be a skipped literal with the
 `echo_macro` tag. Every expression a recognized macro evaluates (the `write!`

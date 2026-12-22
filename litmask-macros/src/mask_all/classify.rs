@@ -18,15 +18,8 @@ pub(super) enum MacroFamily {
     /// `mask!`, `mask_format!`, `unmasked!`, `weak_mask!` — explicit user
     /// choice; never rewritten, never warned.
     SkipExplicit,
-    /// `dbg!`, `stringify!`, `compile_error!`, `cfg!`, `file!`,
-    /// `line!`, `column!`, `module_path!`; the no-message form of
-    /// `assert!` / `assert_eq!` / `assert_ne!`; and **all** forms of
-    /// the `debug_assert!` family (`debug_assert!`,
-    /// `debug_assert_eq!`, `debug_assert_ne!`, with or without a
-    /// message). Left alone with no warning. Release builds strip
-    /// `debug_assert!` bodies via `cfg!(debug_assertions)`, so
-    /// masking their messages would add a `.rodata` blob and a
-    /// runtime decrypt that's never observed in shipping binaries.
+    /// `compile_error!`, `cfg!`, `line!`, `column!`, `module_path!`:
+    /// no runtime string literal to mask. Left alone with no warning.
     SkipDiagnostic,
     /// `format!` — rewritten to `mask_format!`.
     Format,
@@ -45,8 +38,7 @@ pub(super) enum MacroFamily {
     /// condition (and values, for the equality variants) stay
     /// positional; the message is masked. `head_arity` is 1 for
     /// `assert!` (just the condition) and 2 for the equality
-    /// asserts (both operands). The `debug_assert!` family does
-    /// **not** route here — see `SkipDiagnostic`.
+    /// asserts (both operands). Covers the `debug_assert` forms too.
     AssertWithMessage { head_arity: usize },
     /// One of the stdlib compile-time-resolving macros rewritten to
     /// its dedicated `mask_*!` counterpart in `litmask`:
@@ -80,17 +72,12 @@ pub(super) fn classify_macro(mac: &syn::Macro) -> MacroFamily {
     };
     match name.as_str() {
         "mask" | "mask_format" | "unmasked" | "weak_mask" => MacroFamily::SkipExplicit,
-        // `debug_assert!` / `_eq!` / `_ne!` expand to
-        // `if cfg!(debug_assertions) { assert!(...) }`; release
-        // builds dead-code-eliminate the body, so masking the
-        // message would generate a `.rodata` blob and a runtime
-        // decrypt that's discarded — pure cost for no release-
-        // binary benefit. Treat the whole debug-assert family as
-        // diagnostic-only regardless of the message form.
         "dbg" | "stringify" => MacroFamily::Echo,
-        "compile_error" | "cfg" | "line" | "column" | "module_path" | "debug_assert"
-        | "debug_assert_eq" | "debug_assert_ne" => MacroFamily::SkipDiagnostic,
-        "assert" => {
+        "compile_error" | "cfg" | "line" | "column" | "module_path" => MacroFamily::SkipDiagnostic,
+        // The `debug_assert` family classifies like `assert`: debug
+        // binaries ship, and a release profile can enable debug
+        // assertions. Where the body is compiled out, so is the blob.
+        "assert" | "debug_assert" => {
             // assert!(cond) — no message; assert!(cond, msg, ...) — with.
             if count_top_level_args(&mac.tokens) >= 2 {
                 MacroFamily::AssertWithMessage { head_arity: 1 }
@@ -98,7 +85,7 @@ pub(super) fn classify_macro(mac: &syn::Macro) -> MacroFamily {
                 MacroFamily::AssertNoMessage
             }
         }
-        "assert_eq" | "assert_ne" => {
+        "assert_eq" | "assert_ne" | "debug_assert_eq" | "debug_assert_ne" => {
             // assert_eq!(a, b) — no message; assert_eq!(a, b, msg, ...) — with.
             if count_top_level_args(&mac.tokens) >= 3 {
                 MacroFamily::AssertWithMessage { head_arity: 2 }
@@ -161,17 +148,29 @@ mod tests {
     }
 
     #[test]
-    fn debug_assert_family_skips_regardless_of_message() {
-        // Release builds dead-code-eliminate debug_assert! bodies,
-        // so masking would add cost for no observable benefit.
-        for src in [
-            quote! { debug_assert!(x) },
-            quote! { debug_assert!(x, "msg") },
-            quote! { debug_assert_eq!(a, b) },
-            quote! { debug_assert_eq!(a, b, "msg") },
-            quote! { debug_assert_ne!(a, b, "msg") },
+    fn debug_assert_family_classifies_like_assert() {
+        // A release profile can enable debug assertions, and debug
+        // binaries ship too, so their literals need masking as well.
+        for (src, family) in [
+            (quote! { debug_assert!(x) }, MacroFamily::AssertNoMessage),
+            (
+                quote! { debug_assert!(x, "msg") },
+                MacroFamily::AssertWithMessage { head_arity: 1 },
+            ),
+            (
+                quote! { debug_assert_eq!(a, b) },
+                MacroFamily::AssertNoMessage,
+            ),
+            (
+                quote! { debug_assert_eq!(a, b, "msg") },
+                MacroFamily::AssertWithMessage { head_arity: 2 },
+            ),
+            (
+                quote! { debug_assert_ne!(a, b, "msg") },
+                MacroFamily::AssertWithMessage { head_arity: 2 },
+            ),
         ] {
-            assert_eq!(classify_macro(&mac(src)), MacroFamily::SkipDiagnostic);
+            assert_eq!(classify_macro(&mac(src)), family);
         }
     }
 

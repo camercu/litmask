@@ -248,10 +248,9 @@ fn mask_all_qualified_path_template_absent_from_binary() {
 
 /// `assert!` / `assert_eq!` / `assert_ne!` with a custom message
 /// argument: the message text is masked while the assertion still
-/// fires. The `debug_assert!` family is intentionally NOT scrubbed
-/// here — its body is dead-code-eliminated in release builds via
-/// `cfg!(debug_assertions)`, so absence of the literal is a property
-/// of LLVM DCE rather than litmask's masking.
+/// fires. `library_output_scrub.rs` covers the `debug_assert!` family,
+/// whose body a release profile compiles out unless it enables debug
+/// assertions.
 #[test]
 fn mask_all_assert_with_message_absent_from_binary() {
     common::build_example("mask_all_demo", Profile::Release);
