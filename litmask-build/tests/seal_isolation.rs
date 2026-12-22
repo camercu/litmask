@@ -14,7 +14,11 @@ fn pinned_seed_separates_packages_and_seal_factors() {
     }
 
     let target = tempfile::tempdir().unwrap();
-    let build = |name: &str, package: &str, material: Option<&str>, machine_id: Option<&str>| {
+    let build_version = |name: &str,
+                         package: &str,
+                         version: &str,
+                         material: Option<&str>,
+                         machine_id: Option<&str>| {
         let out = target.path().join("release/build").join(name).join("out");
         std::fs::create_dir_all(&out).unwrap();
         let mut command = Command::new(std::env::current_exe().unwrap());
@@ -24,7 +28,7 @@ fn pinned_seed_separates_packages_and_seal_factors() {
             .env("OUT_DIR", &out)
             .env("PROFILE", "release")
             .env("CARGO_PKG_NAME", package)
-            .env("CARGO_PKG_VERSION", "1.0.0")
+            .env("CARGO_PKG_VERSION", version)
             .env(
                 "LITMASK_RNG_SEED",
                 litmask_internal::base64url::encode(&[0xA9; 32]),
@@ -43,6 +47,9 @@ fn pinned_seed_separates_packages_and_seal_factors() {
         let output = command.output().unwrap();
         assert!(output.status.success(), "{output:?}");
         out
+    };
+    let build = |name: &str, package: &str, material: Option<&str>, machine_id: Option<&str>| {
+        build_version(name, package, "1.0.0", material, machine_id)
     };
 
     let artifacts = |out: &Path| {
@@ -63,6 +70,7 @@ fn pinned_seed_separates_packages_and_seal_factors() {
 
     let embedded = build("embedded", "app", None, None);
     let dependency = build("dependency", "dep", None, None);
+    let upgraded = build_version("upgraded", "app", "2.0.0", None, None);
     let external = build("external", "app", Some("first secret"), None);
     let rotated = build("rotated", "app", Some("other secret"), None);
     let machine = build("machine", "app", None, Some("first-host"));
@@ -81,6 +89,7 @@ fn pinned_seed_separates_packages_and_seal_factors() {
     );
 
     distinct(&embedded, &dependency);
+    distinct(&embedded, &upgraded);
     distinct(&embedded, &external);
     distinct(&external, &rotated);
     distinct(&machine, &moved);
