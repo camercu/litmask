@@ -1987,8 +1987,8 @@ arguments left unmasked, with a compile-time warning per skipped literal. So
 SHALL every macro outside expression or statement position (`macro_rules!`
 bodies, `thread_local!`, macros in impl, trait, foreign-item, or type
 position). A macro in a `const` or `static` initializer or a pattern SHALL
-warn with that context's tag. Literals inside `mask!`, `mask_format!`,
-`unmasked!`, and `weak_mask!` arguments are the user's choice and do not warn.
+warn with that context's tag. Such a macro may echo its tokens as text, so a
+literal inside a `mask!` or `unmasked!` argument there warns too.
 
 #### §2.3.3 Strict mode
 

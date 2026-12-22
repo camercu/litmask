@@ -761,15 +761,36 @@ mod tests {
             (quote! { trait T { my!("s"); } }, vec![UnrecognizedMacro]),
             (quote! { type T = my!("s"); }, vec![UnrecognizedMacro]),
             (quote! { extern "C" { my!("s"); } }, vec![UnrecognizedMacro]),
+            // The body may echo its tokens, so even a masked literal counts.
             (
                 quote! { macro_rules! m { () => { ::litmask::mask!("s") } } },
-                vec![],
+                vec![UnrecognizedMacro],
             ),
             (quote! { compile_error!("s"); }, vec![]),
         ];
         for (body, want) in cases {
             assert_eq!(skip_reasons(&body), want, "{body}");
         }
+    }
+
+    #[test]
+    fn echoing_macros_see_literals_inside_mask() {
+        use skip::SkipReason::{EchoMacro, UnrecognizedMacro};
+        assert_eq!(
+            skip_reasons(&quote! { fn f(v: &str) { ens!(v != mask!("s")); } }),
+            [UnrecognizedMacro]
+        );
+        assert_eq!(
+            skip_reasons(
+                &quote! { fn f() { dbg!(mask!("s")); let _ = stringify!(unmasked!("t")); } }
+            ),
+            [EchoMacro, EchoMacro]
+        );
+        let out = process(
+            &quote! { fn f(v: &str) { assert!(v != mask!("s")); } },
+            false,
+        );
+        assert!(out.contains("assertion failed"), "{out}");
     }
 
     #[test]

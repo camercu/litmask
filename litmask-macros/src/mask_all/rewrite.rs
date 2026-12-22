@@ -200,29 +200,21 @@ pub(super) fn string_literal_spans(tokens: &TokenStream2) -> Vec<proc_macro2::Sp
     out
 }
 
+/// Every string-shaped literal token, `mask!` arguments included: a
+/// macro the walker does not evaluate may echo its tokens as text.
 fn collect_string_literal_spans(tokens: &TokenStream2, out: &mut Vec<proc_macro2::Span>) {
-    use proc_macro2::TokenTree;
-    // The arguments of `mask!` and the other explicit macros are already
-    // the user's choice, so their literals are not collected.
-    let mut explicit_bang = (false, false);
     for tt in tokens.clone() {
-        let skip_group = explicit_bang == (true, true);
-        explicit_bang = match &tt {
-            TokenTree::Ident(ident) => (super::classify::is_explicit(&ident.to_string()), false),
-            TokenTree::Punct(p) if p.as_char() == '!' => (explicit_bang.0, true),
-            _ => (false, false),
-        };
         match tt {
-            TokenTree::Literal(lit) => {
+            proc_macro2::TokenTree::Literal(lit) => {
                 let span = lit.span();
-                let ts = TokenStream2::from(TokenTree::Literal(lit));
+                let ts = TokenStream2::from(proc_macro2::TokenTree::Literal(lit));
                 if let Ok(parsed) = syn::parse2::<Lit>(ts)
                     && matches!(parsed, Lit::Str(_) | Lit::ByteStr(_) | Lit::CStr(_))
                 {
                     out.push(span);
                 }
             }
-            TokenTree::Group(g) if !skip_group => {
+            proc_macro2::TokenTree::Group(g) => {
                 collect_string_literal_spans(&g.stream(), out);
             }
             _ => {}
@@ -269,18 +261,6 @@ mod tests {
         assert_eq!(
             string_literal_spans(&quote!(r"raw", b"bytes", c"cstr")).len(),
             3
-        );
-    }
-
-    #[test]
-    fn string_literal_spans_skip_explicit_macro_arguments() {
-        assert_eq!(
-            string_literal_spans(&quote!(mask!("a"), ::litmask::unmasked!("b"), f("c"))).len(),
-            1
-        );
-        assert_eq!(
-            string_literal_spans(&quote!(weak_mask!["a"], mask_format! {"b"})).len(),
-            0
         );
     }
 }

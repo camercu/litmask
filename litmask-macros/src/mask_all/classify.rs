@@ -64,7 +64,7 @@ pub(super) enum MacroFamily {
 
 /// Whether `name` is a macro through which the user has already chosen
 /// how to treat its literals.
-pub(super) fn is_explicit(name: &str) -> bool {
+fn is_explicit(name: &str) -> bool {
     matches!(name, "mask" | "mask_format" | "unmasked" | "weak_mask")
 }
 
