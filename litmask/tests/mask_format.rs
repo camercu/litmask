@@ -166,3 +166,23 @@ fn mask_format_implicit_capture_borrows_non_copy() {
     // `var` still usable — the implicit capture took it by reference.
     assert_eq!(var.len(), 5);
 }
+
+/// Explicit arguments are borrowed like `format!`'s, so an owned value
+/// stays usable after the call, whether named or positional.
+#[test]
+fn mask_format_explicit_args_borrow_non_copy() {
+    let owned = String::from("kept");
+    let named = mask_format!("{name} {name}", name = owned);
+    assert_eq!(named, "kept kept");
+    let positional = mask_format!("{}", owned);
+    assert_eq!(positional, "kept");
+    assert_eq!(owned, "kept");
+}
+
+/// Temporaries in an argument live until formatting finishes, as with
+/// `format!`.
+#[test]
+fn mask_format_argument_temporaries_outlive_formatting() {
+    let s = mask_format!("{}", String::from("temp").as_str());
+    assert_eq!(s, format!("{}", String::from("temp").as_str()));
+}

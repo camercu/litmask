@@ -176,11 +176,10 @@ fn mask_format_expand(parsed: &MaskFormatInput) -> syn::Result<TokenStream2> {
     check_unused_positionals(&resolved, positional_count, template_span)?;
     check_unused_named(&resolved, &named, &bindings, template_span)?;
 
-    // `mixed_site` hygiene on the LHS keeps each `mask_format_arg_<i>`
-    // binding isolated from the caller's namespace — required because
-    // implicit captures emit the user's bare identifier on the RHS
-    // (e.g. `let mask_format_arg_3 = &var;`) and call_site resolution there
-    // would otherwise risk capturing our own LHS name.
+    // `mixed_site` hygiene keeps each `mask_format_arg_<i>` pattern
+    // binding out of the caller's namespace. Implicit captures emit the
+    // caller's bare identifier in the scrutinee (`&var`), which must not
+    // resolve to one of these bindings.
     let arg_idents: Vec<syn::Ident> = (0..bindings.total())
         .map(|i| {
             syn::Ident::new(
@@ -189,12 +188,7 @@ fn mask_format_expand(parsed: &MaskFormatInput) -> syn::Result<TokenStream2> {
             )
         })
         .collect();
-    let arg_bindings: Vec<TokenStream2> = bindings
-        .binding_exprs(&positional, &named)
-        .iter()
-        .zip(arg_idents.iter())
-        .map(|(expr, name)| quote! { let #name = #expr; })
-        .collect();
+    let arg_refs = bindings.binding_exprs(&positional, &named);
 
     // Hygienic output binding name — call_site idents in the user's
     // scope cannot collide with it. Built once and reused at the
@@ -213,12 +207,16 @@ fn mask_format_expand(parsed: &MaskFormatInput) -> syn::Result<TokenStream2> {
     let writes = build_writes(&fragments, &resolved, &emissions, &arg_idents, &out_ident);
     let reserve = fragments_reserve(&fragments);
 
+    // Bind through `match` like `format!` does: every argument is
+    // borrowed, evaluated once in source order, and its temporaries live
+    // until formatting finishes.
     Ok(quote! {
-        {
-            #(#arg_bindings)*
-            let mut #out_ident = ::litmask::__internal::__String::with_capacity(#reserve);
-            #(#writes)*
-            #out_ident
+        match (#(#arg_refs,)*) {
+            (#(#arg_idents,)*) => {
+                let mut #out_ident = ::litmask::__internal::__String::with_capacity(#reserve);
+                #(#writes)*
+                #out_ident
+            }
         }
     })
 }
@@ -372,7 +370,9 @@ fn placeholder_format_args(
 ) -> TokenStream2 {
     let (template, refs) = emission;
     let refs_tokens: Vec<&syn::Ident> = refs.iter().map(|&idx| &arg_idents[idx]).collect();
-    quote! { ::core::format_args!(#template #(, #refs_tokens)*) }
+    // Each binding is a borrow; `*binding` is a place that
+    // `format_args!` borrows again, so it formats `&T` like `format!`.
+    quote! { ::core::format_args!(#template #(, *#refs_tokens)*) }
 }
 
 /// Internal binding layout: positional args first (indices `0..P`),
@@ -466,22 +466,19 @@ impl Bindings {
         }
     }
 
-    /// Return the per-binding initializer expressions in layout
-    /// order: positional exprs verbatim, named arg RHS exprs in
-    /// declaration order, then bare-ident exprs for each implicit
-    /// capture (which resolve at the call site).
+    /// Return a borrow of each binding in layout order: positional
+    /// exprs, named arg RHS exprs in declaration order, then each
+    /// implicit capture's identifier (resolved at the call site).
     fn binding_exprs(&self, positional: &[Expr], named: &[NamedArg]) -> Vec<TokenStream2> {
         let mut out: Vec<TokenStream2> = Vec::with_capacity(self.total());
+        // Borrow every argument, as `format!` does: the caller's values
+        // stay usable after the call, Copy or not.
         for e in positional {
-            out.push(quote! { #e });
+            out.push(quote! { &(#e) });
         }
         for (_, e) in named {
-            out.push(quote! { #e });
+            out.push(quote! { &(#e) });
         }
-        // Implicit-capture bindings reference the caller's local by
-        // name. Take a borrow rather than moving: matches `format!`'s
-        // borrow semantics for `{var}` (locals stay usable after the
-        // call) and works for both Copy and non-Copy types.
         for ident in &self.implicit {
             out.push(quote! { &#ident });
         }
