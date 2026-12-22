@@ -1054,6 +1054,15 @@ mod tests {
                 quote! { macro_rules! m { () => { leaky! { #[doc = "x"] } } } },
                 vec![UnrecognizedMacro],
             ),
+            // A derive passed in as a fragment may read the body's docs.
+            (
+                quote! {
+                    macro_rules! m {
+                        ($(#[$a:meta])*) => { $(#[$a])* #[doc = "d"] pub struct S; }
+                    }
+                },
+                vec![UnrecognizedMacro],
+            ),
             // A user macro may reinterpret an attribute's literal.
             (quote! { leaky! { #[doc = "d"] } }, vec![UnrecognizedMacro]),
             (

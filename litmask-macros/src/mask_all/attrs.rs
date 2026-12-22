@@ -308,10 +308,12 @@ fn tokens_may_read_docs(tokens: &TokenStream2) -> bool {
         let TokenTree::Group(group) = tt else {
             continue;
         };
-        if attribute_group
-            && group.delimiter() == Delimiter::Bracket
-            && let Ok(meta) = syn::parse2::<Meta>(group.stream())
-        {
+        if attribute_group && group.delimiter() == Delimiter::Bracket {
+            // An attribute that does not parse, such as a `$a` fragment,
+            // may be any derive.
+            let Ok(meta) = syn::parse2::<Meta>(group.stream()) else {
+                return true;
+            };
             let mut metas = Vec::new();
             effective_metas(&meta, &mut metas);
             if metas.iter().any(meta_may_read_docs) {
