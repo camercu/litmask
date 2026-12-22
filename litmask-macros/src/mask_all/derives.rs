@@ -67,7 +67,7 @@ pub(super) fn rewrite_derives(attrs: &mut [Attribute], serde_enabled: bool) {
 
 fn rewrite_meta(meta: &mut Meta, serde_enabled: bool) {
     let Meta::List(list) = meta else { return };
-    if names::path_is(&list.path, "derive") {
+    if names::is_builtin(&list.path, "derive") {
         let Ok(paths) = list.parse_args_with(Punctuated::<Path, Token![,]>::parse_terminated)
         else {
             return;
@@ -78,7 +78,7 @@ fn rewrite_meta(meta: &mut Meta, serde_enabled: bool) {
                 .unwrap_or(path)
         });
         list.tokens = quote!(#(#rewritten),*);
-    } else if names::path_is(&list.path, "cfg_attr") {
+    } else if names::is_builtin(&list.path, "cfg_attr") {
         // The first entry is the predicate; the rest are attributes.
         let Ok(mut metas) = list.parse_args_with(Punctuated::<Meta, Token![,]>::parse_terminated)
         else {

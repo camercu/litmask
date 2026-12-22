@@ -214,7 +214,7 @@ fn kind(path: &Path) -> AttrKind {
 /// attributes after its predicate, recursively.
 fn effective_metas(meta: &Meta, out: &mut Vec<Meta>) {
     if let Meta::List(list) = meta
-        && names::path_is(&list.path, "cfg_attr")
+        && names::is_builtin(&list.path, "cfg_attr")
         && let Ok(metas) = list.parse_args_with(Punctuated::<Meta, Token![,]>::parse_terminated)
     {
         for nested in metas.iter().skip(1) {
@@ -233,7 +233,7 @@ fn derive_paths(attrs: &[Attribute]) -> Vec<Path> {
     metas
         .iter()
         .filter_map(|meta| match meta {
-            Meta::List(list) if names::path_is(&list.path, "derive") => list
+            Meta::List(list) if names::is_builtin(&list.path, "derive") => list
                 .parse_args_with(Punctuated::<Path, Token![,]>::parse_terminated)
                 .ok(),
             _ => None,

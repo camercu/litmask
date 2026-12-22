@@ -1487,6 +1487,14 @@ mod tests {
         assert!(out.contains("MaskDebug"), "{out}");
         let out = process(&quote! { #[r#derive(Debug)] pub struct S; }, true);
         assert!(out.contains("MaskDebug"), "{out}");
+        // So do the std and core paths of a built-in attribute.
+        for attr in [
+            quote!(#[core::prelude::v1::derive(Debug)]),
+            quote!(#[::std::prelude::rust_2021::derive(Debug)]),
+        ] {
+            let out = process(&quote! { #attr pub struct S; }, true);
+            assert!(out.contains("MaskDebug"), "{out}");
+        }
         let out = process(&quote! { pub fn f(v: &str) { r#assert!(v != "x"); } }, true);
         assert!(
             out.contains("assertion failed"),

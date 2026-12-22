@@ -77,6 +77,17 @@ pub(super) fn path_is(path: &syn::Path, wanted: &str) -> bool {
     path.get_ident().is_some_and(|ident| name(ident) == wanted)
 }
 
+/// Whether `path` names the built-in attribute `wanted`: bare, or
+/// through std or core (`core::prelude::v1::derive`).
+pub(super) fn is_builtin(path: &syn::Path, wanted: &str) -> bool {
+    path_is(path, wanted)
+        || (path
+            .segments
+            .first()
+            .is_some_and(|seg| matches!(name(&seg.ident).as_str(), "std" | "core"))
+            && last_name(path).is_some_and(|last| last == wanted))
+}
+
 /// The name of the last segment of `path`.
 pub(super) fn last_name(path: &syn::Path) -> Option<String> {
     path.segments.last().map(|seg| name(&seg.ident))
