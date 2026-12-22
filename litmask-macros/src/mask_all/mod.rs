@@ -1279,15 +1279,24 @@ mod tests {
                 vec![],
             ),
             (
-                quote! { #[async_trait] impl T for U { #[doc = "d"] fn f() {} } },
+                quote! { #[async_trait::async_trait] impl T for U { #[doc = "d"] fn f() {} } },
                 vec![],
+            ),
+            // A bare name may be an alias of any macro.
+            (
+                quote! { #[async_trait] impl T for U { #[doc = "d"] fn f() {} } },
+                vec![AttributeLiteral],
+            ),
+            (
+                quote! { #[instrument] #[doc = "d"] fn f() {} },
+                vec![AttributeLiteral],
             ),
             (
                 quote! { #[tracing::instrument] #[doc = "d"] fn f() {} },
                 vec![],
             ),
             (
-                quote! { #[instrument(skip(a))] #[doc = "d"] fn f() {} },
+                quote! { #[tracing::instrument(skip(a))] #[doc = "d"] fn f() {} },
                 vec![],
             ),
             // Their literals are still checked.

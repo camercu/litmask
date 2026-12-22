@@ -555,8 +555,9 @@ pub fn weak_mask(input: TokenStream) -> TokenStream {
 ///   an item, or inside an item (a module included), with a derive outside
 ///   the standard library, serde, and litmask (clap's `Parser` reads
 ///   doc comments as help text) or an attribute macro (pyo3's
-///   `#[pyfunction]`). `tokio::main`, `tokio::test`, `async_trait`, and
-///   `tracing::instrument` are known not to read doc comments. A `#[serde(...)]` attribute counts only where
+///   `#[pyfunction]`). `tokio::main`, `tokio::test`,
+///   `async_trait::async_trait`, and `tracing::instrument`, written as
+///   full paths, are known not to read doc comments. A `#[serde(...)]` attribute counts only where
 ///   the type's serde derives are not litmask's masking ones.
 ///   [`macro@unmasked_attrs`] on an item exempts it and everything
 ///   inside it; `#[unmasked_derive]` on a type exempts it too.

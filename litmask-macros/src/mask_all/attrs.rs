@@ -91,15 +91,12 @@ impl AttrContext {
     }
 }
 
-/// Derives known not to read doc comments: the standard library's,
-/// serde's, and litmask's.
 /// Attribute macros known not to turn doc comments into runtime data,
-/// matched by their written path. Literals in their arguments are still
-/// checked: `tracing::instrument(name = "..")` embeds its name.
+/// matched by their full written path: a bare name may be an alias of
+/// any macro. Literals in their arguments are still checked:
+/// `tracing::instrument(name = "..")` embeds its name.
 const DOC_BLIND_ATTRIBUTE_MACROS: &[&str] = &[
-    "async_trait",
     "async_trait::async_trait",
-    "instrument",
     "tokio::main",
     "tokio::test",
     "tracing::instrument",
@@ -115,6 +112,8 @@ fn is_doc_blind_macro(path: &Path) -> bool {
     DOC_BLIND_ATTRIBUTE_MACROS.contains(&written.as_str())
 }
 
+/// Derives known not to read doc comments: the standard library's,
+/// serde's, and litmask's.
 const DOC_BLIND_DERIVES: &[&str] = &[
     "Debug",
     "Clone",
