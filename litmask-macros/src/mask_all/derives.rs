@@ -13,8 +13,9 @@
 //! the marker stripped, so a user can keep a plain derive on a chosen
 //! type (e.g. one using a not-yet-supported `#[serde(...)]` attribute).
 
+use quote::{ToTokens, quote};
 use syn::punctuated::Punctuated;
-use syn::{Attribute, Path, Token};
+use syn::{Attribute, Meta, Path, Token};
 
 /// Marker attribute that opts a single item out of derive-swapping.
 /// `#[mask_all]` strips it before emit; outside a `#[mask_all]` module
@@ -51,37 +52,38 @@ pub(super) fn swap_item_derives(attrs: &mut Vec<Attribute>, serde_enabled: bool)
 /// recognized plain derive for its litmask masking counterpart while
 /// preserving declaration order and every other derive. Last-segment
 /// matching mirrors `classify_macro`, so `serde::Serialize` and
-/// `serde_derive::Serialize` are recognized too. `cfg_attr`-wrapped
-/// derives are not reached and remain plain (documented limitation).
+/// `serde_derive::Serialize` are recognized too. Derives inside
+/// `cfg_attr`, nested or not, are swapped the same way.
 pub(super) fn rewrite_derives(attrs: &mut [Attribute], serde_enabled: bool) {
     for attr in attrs.iter_mut() {
-        if !attr.path().is_ident("derive") {
-            continue;
-        }
-        let Ok(paths) = attr.parse_args_with(Punctuated::<Path, Token![,]>::parse_terminated)
+        rewrite_meta(&mut attr.meta, serde_enabled);
+    }
+}
+
+fn rewrite_meta(meta: &mut Meta, serde_enabled: bool) {
+    let Meta::List(list) = meta else { return };
+    if list.path.is_ident("derive") {
+        let Ok(paths) = list.parse_args_with(Punctuated::<Path, Token![,]>::parse_terminated)
         else {
-            continue;
+            return;
         };
-        let mut changed = false;
-        let rewritten: Vec<Path> = paths
-            .into_iter()
-            .map(|path| {
-                let swapped = path
-                    .segments
-                    .last()
-                    .and_then(|seg| masked_counterpart(&seg.ident.to_string(), serde_enabled));
-                match swapped {
-                    Some(repl) => {
-                        changed = true;
-                        repl
-                    }
-                    None => path,
-                }
-            })
-            .collect();
-        if changed {
-            *attr = syn::parse_quote!(#[derive(#(#rewritten),*)]);
+        let rewritten = paths.into_iter().map(|path| {
+            path.segments
+                .last()
+                .and_then(|seg| masked_counterpart(&seg.ident.to_string(), serde_enabled))
+                .unwrap_or(path)
+        });
+        list.tokens = quote!(#(#rewritten),*);
+    } else if list.path.is_ident("cfg_attr") {
+        // The first entry is the predicate; the rest are attributes.
+        let Ok(mut metas) = list.parse_args_with(Punctuated::<Meta, Token![,]>::parse_terminated)
+        else {
+            return;
+        };
+        for nested in metas.iter_mut().skip(1) {
+            rewrite_meta(nested, serde_enabled);
         }
+        list.tokens = metas.to_token_stream();
     }
 }
 
@@ -107,7 +109,6 @@ pub(super) fn take_opt_out(attrs: &mut Vec<Attribute>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use quote::{ToTokens, quote};
 
     fn parse(src: proc_macro2::TokenStream) -> syn::DeriveInput {
         syn::parse2(src).expect("fixture parses as a derive input")
@@ -164,6 +165,28 @@ mod tests {
                 "::litmask::MaskDebug",
                 "PartialEq",
             ],
+        );
+    }
+
+    #[test]
+    fn cfg_attr_wrapped_derives_swap() {
+        let mut di = parse(quote! {
+            #[cfg_attr(feature = "x", derive(Debug, Clone), allow(dead_code))]
+            #[cfg_attr(unix, cfg_attr(test, derive(Serialize)))]
+            struct S;
+        });
+        rewrite_derives(&mut di.attrs, true);
+        let rendered: Vec<String> = di
+            .attrs
+            .iter()
+            .map(|a| a.to_token_stream().to_string().replace(' ', ""))
+            .collect();
+        assert_eq!(
+            rendered,
+            [
+                r#"#[cfg_attr(feature="x",derive(::litmask::MaskDebug,Clone),allow(dead_code))]"#,
+                "#[cfg_attr(unix,cfg_attr(test,derive(::litmask::MaskSerialize)))]",
+            ]
         );
     }
 

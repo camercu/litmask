@@ -50,7 +50,7 @@ const LITERAL_MARKERS: [&str; 20] = [
     "all-debug-assert-eq-marker-7bd3",
 ];
 
-const NAME_MARKERS: [&str; 11] = [
+const NAME_MARKERS: [&str; 13] = [
     "serde-container-marker-7f31",
     "serde-field-marker-a2c8",
     "serde-alias-marker-4e90",
@@ -62,6 +62,8 @@ const NAME_MARKERS: [&str; 11] = [
     "swap_field_marker_d41e",
     "SwapTypeMarker8b07",
     "swap-rename-marker-c3f5",
+    "CfgAttrTypeMarker0d9a",
+    "cfg_attr_field_marker_e27c",
 ];
 
 const LIB_RS: &str = r#"pub fn literal() -> String { litmask::mask!("literal-marker-5c1d") }
@@ -107,6 +109,11 @@ pub mod swapped {
         #[serde(rename = "swap-rename-marker-c3f5")]
         pub renamed: u8,
         pub swap_field_marker_d41e: u8,
+    }
+
+    #[cfg_attr(all(), derive(Debug))]
+    pub struct CfgAttrTypeMarker0d9a {
+        pub cfg_attr_field_marker_e27c: u8,
     }
 }
 
@@ -168,6 +175,7 @@ fn main() {
     if let Ok(e) = event { println!("{}", serde_json::to_string(&e).unwrap()); }
     if let Ok(s) = swap { println!("{}", serde_json::to_string(&s).unwrap()); }
     println!("{:?}", DebugTypeMarker62cf { debug_ident_marker_58ab: n });
+    println!("{:?}", swapped::CfgAttrTypeMarker0d9a { cfg_attr_field_marker_e27c: n });
 }
 "#;
 

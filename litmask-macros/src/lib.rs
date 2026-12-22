@@ -452,8 +452,8 @@ pub fn weak_mask(input: TokenStream) -> TokenStream {
 /// and — under the `unstable-serde` feature — `#[derive(Serialize)]` /
 /// `#[derive(Deserialize)]` for `MaskSerialize` / `MaskDeserialize`, so
 /// the container / field / variant *names* don't re-enter `.rodata` as
-/// cleartext. Annotate a type with [`macro@unmasked_derive`] to keep its
-/// plain derives.
+/// cleartext. Derives inside `cfg_attr` are swapped too. Annotate a type
+/// with [`macro@unmasked_derive`] to keep its plain derives.
 ///
 /// Recognized macro families:
 ///
