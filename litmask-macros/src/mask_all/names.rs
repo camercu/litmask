@@ -88,6 +88,17 @@ pub(super) fn is_builtin(path: &syn::Path, wanted: &str) -> bool {
             && last_name(path).is_some_and(|last| last == wanted))
 }
 
+/// Whether `path` is a bare name, or a path through one of `crates`.
+/// A known name counts only from the crate that defines it: another
+/// crate's `pm::Hash` derive may do anything.
+pub(super) fn from_crates(path: &syn::Path, crates: &[&str]) -> bool {
+    path.segments.len() == 1
+        || path
+            .segments
+            .first()
+            .is_some_and(|seg| crates.contains(&name(&seg.ident).as_str()))
+}
+
 /// The name of the last segment of `path`.
 pub(super) fn last_name(path: &syn::Path) -> Option<String> {
     path.segments.last().map(|seg| name(&seg.ident))

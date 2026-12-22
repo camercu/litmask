@@ -1545,6 +1545,69 @@ mod tests {
     }
 
     #[test]
+    fn known_derives_count_only_bare_or_from_their_crate() {
+        use skip::SkipReason::AttributeLiteral;
+        let cases = [
+            (
+                quote! { #[derive(Hash)] #[doc = "d"] pub struct A; },
+                vec![],
+            ),
+            (
+                quote! { #[derive(core::hash::Hash)] #[doc = "d"] pub struct B; },
+                vec![],
+            ),
+            (
+                quote! { #[derive(serde::Serialize)] #[doc = "d"] pub struct C; },
+                vec![],
+            ),
+            (
+                quote! { #[derive(litmask::MaskDebug)] #[doc = "d"] pub struct D; },
+                vec![],
+            ),
+            // Another crate's derive of a known name may read docs.
+            (
+                quote! { #[derive(pm::Hash)] #[doc = "d"] pub struct E; },
+                vec![AttributeLiteral],
+            ),
+            (
+                quote! { #[derive(pm::MaskDebug)] #[doc = "d"] pub struct F; },
+                vec![AttributeLiteral],
+            ),
+            (
+                quote! { #[derive(pm::MaskSerialize)] #[serde(rename = "x")] pub struct G; },
+                vec![AttributeLiteral],
+            ),
+            // A built-in derive through core is still a derive.
+            (
+                quote! { #[core::prelude::v1::derive(Clone)] #[doc = "d"] pub struct H; },
+                vec![],
+            ),
+        ];
+        for (body, want) in cases {
+            assert_eq!(skip_reasons(&body), want, "{body}");
+        }
+    }
+
+    #[test]
+    fn qualified_paths_through_alloc_and_litmask_print_macros_are_known() {
+        assert_eq!(
+            skip_reasons(&quote! {
+                pub fn f() {
+                    let _ = alloc::format!("a {}", 1);
+                    litmask::mask_println!("b {}", "c");
+                    litmask::mask_write!(w, "d");
+                    mask_panic!("e");
+                }
+            }),
+            []
+        );
+        assert_eq!(
+            skip_reasons(&quote! { pub fn g() { defmt::println!("x {}", 1); } }),
+            [skip::SkipReason::UnrecognizedMacro]
+        );
+    }
+
+    #[test]
     fn module_attributes_are_checked() {
         use skip::SkipReason::AttributeLiteral;
         let cases = [

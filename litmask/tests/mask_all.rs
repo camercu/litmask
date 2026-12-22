@@ -752,6 +752,13 @@ mod macro_operands {
         LOCAL.with(std::cell::Cell::get)
     }
 
+    pub fn mask_written() -> String {
+        use std::fmt::Write as _;
+        let mut out = String::new();
+        litmask::mask_write!(&mut out, "w {}", "x").unwrap();
+        out
+    }
+
     /// The nested fn runs at runtime, so its literal is masked.
     pub const fn nested_in_const_fn() -> fn() -> String {
         fn inner() -> String {
@@ -815,4 +822,10 @@ fn marked_item_macros_keep_their_docs() {
     assert_eq!(macro_operands::generated(), 1);
     assert_eq!(macro_operands::COUNTER.with(std::cell::Cell::get), 2);
     assert_eq!(macro_operands::local_counter(), 3);
+}
+
+/// litmask's write wrappers mask their own literals: strict accepts them.
+#[test]
+fn mask_write_in_strict_module() {
+    assert_eq!(macro_operands::mask_written(), "w x");
 }

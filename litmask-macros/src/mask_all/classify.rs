@@ -81,6 +81,18 @@ fn is_explicit(name: &str) -> bool {
             | "mask_include_str"
             | "mask_option_env"
             | "mask_stack"
+            // The print, write, and panic wrappers pass their template
+            // and arguments to `mask_format!`, which masks literals.
+            | "mask_eprint"
+            | "mask_eprintln"
+            | "mask_panic"
+            | "mask_print"
+            | "mask_println"
+            | "mask_todo"
+            | "mask_unimplemented"
+            | "mask_unreachable"
+            | "mask_write"
+            | "mask_writeln"
             | "unmasked"
             | "weak_mask"
     )
@@ -101,14 +113,7 @@ pub(super) fn classify_macro(mac: &syn::Macro) -> MacroFamily {
     };
     // A qualified path names one of the macros below only from a crate
     // that defines them: `crate::mask!` is a user macro.
-    if mac.path.segments.len() > 1
-        && !mac.path.segments.first().is_some_and(|seg| {
-            matches!(
-                super::names::name(&seg.ident).as_str(),
-                "std" | "core" | "alloc" | "litmask"
-            )
-        })
-    {
+    if !super::names::from_crates(&mac.path, &["std", "core", "alloc", "litmask"]) {
         return MacroFamily::UserDefined;
     }
     match name.as_str() {

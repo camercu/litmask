@@ -72,18 +72,28 @@ impl AttrContext {
                 ..Self::default()
             };
         }
-        let names: Vec<String> = derive_paths(attrs)
+        let paths = derive_paths(attrs);
+        // A known derive counts only bare or from the crate defining it.
+        let known = |path: &Path, wanted: &[&str], crates: &[&str]| {
+            names::from_crates(path, crates)
+                && names::last_name(path).is_some_and(|n| wanted.contains(&n.as_str()))
+        };
+        let has_masked_serde = paths
             .iter()
-            .filter_map(names::last_name)
-            .collect();
-        let has = |wanted: &[&str]| names.iter().any(|n| wanted.contains(&n.as_str()));
+            .any(|p| known(p, &["MaskSerialize", "MaskDeserialize"], &["litmask"]));
+        let has_plain_serde = paths
+            .iter()
+            .any(|p| names::last_name(p).is_some_and(|n| n == "Serialize" || n == "Deserialize"));
         Self {
             exempt: false,
-            serde_masked: has(&["MaskSerialize", "MaskDeserialize"])
-                && !has(&["Serialize", "Deserialize"]),
-            docs_reach_runtime: names
-                .iter()
-                .any(|n| !DOC_BLIND_DERIVES.contains(&n.as_str())),
+            serde_masked: has_masked_serde && !has_plain_serde,
+            docs_reach_runtime: paths.iter().any(|p| {
+                !known(
+                    p,
+                    DOC_BLIND_DERIVES,
+                    &["std", "core", "alloc", "serde", "litmask"],
+                )
+            }),
         }
     }
 }
@@ -194,6 +204,9 @@ fn kind(path: &Path) -> AttrKind {
     let Some(first) = path.segments.first().map(|seg| names::name(&seg.ident)) else {
         return AttrKind::Runtime;
     };
+    if names::is_builtin(path, "derive") {
+        return AttrKind::Derive;
+    }
     if path.segments.len() > 1 {
         return if COMPILE_TIME_TOOLS.contains(&first.as_str()) {
             AttrKind::CompileTime
