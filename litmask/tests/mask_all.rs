@@ -702,7 +702,7 @@ mod macro_operands {
         assert!(v != "forbidden",);
     }
 
-    // Each message argument bumps `calls` when evaluated.
+    /// Each message argument bumps `calls` when evaluated.
     pub fn lazy_messages(calls: &std::cell::Cell<u8>, ok: bool) {
         let note = || {
             calls.set(calls.get() + 1);

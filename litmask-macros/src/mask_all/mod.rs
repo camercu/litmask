@@ -9,9 +9,9 @@
 //! - Inside a `const` / `static` initializer: skip — `mask!()`
 //!   returns a runtime `String` and cannot be evaluated at compile
 //!   time.
-//! - Inside attribute arguments: skip implicitly — `VisitMut` walks
-//!   attribute meta items as token streams, not expressions, so they
-//!   never reach the rewrite path.
+//! - Inside attribute arguments: never rewritten. `syn` parses a
+//!   `#[name = value]` value as an expression, so the walker skips
+//!   attributes explicitly.
 //! - Inside `mask!` / `unmasked!` / `weak_mask!`: skip; the user has
 //!   already made an explicit choice. `mask_format!` arguments are
 //!   walked like `format!`'s.
@@ -388,6 +388,10 @@ impl VisitMut for MaskAllWalker {
             };
         }
     }
+
+    // An attribute value is not a runtime expression: `#[doc = "..."]`
+    // must stay a literal, and a `mask!` call there fails to compile.
+    fn visit_attribute_mut(&mut self, _attr: &mut syn::Attribute) {}
 
     // A block or closure inside an operand ends the operand's statement
     // scope: a temporary made there would not outlive its use.
@@ -820,6 +824,19 @@ mod tests {
             }),
             []
         );
+    }
+
+    #[test]
+    fn attribute_values_are_not_rewritten() {
+        let out = process(
+            &quote! {
+                #[doc = "d"]
+                #[must_use = "m"]
+                pub fn f() -> u8 { 0 }
+            },
+            false,
+        );
+        assert!(!out.contains("mask"), "{out}");
     }
 
     #[test]
