@@ -222,7 +222,7 @@ dependencies = [
 
 [[package]]
 name = "litmask-internal"
-version = "0.22.0"
+version = "0.22.1"
 dependencies = [
  "base64ct",
  "blake3",

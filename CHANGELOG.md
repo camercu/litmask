@@ -5,6 +5,12 @@ from 0.21.7 back were written by semantic-release; later ones by
 cocogitto.
 
 - - -
+## v0.22.1 - 2026-12-23
+#### Bug Fixes
+- (**deps**) bump the cargo-deps group across 1 directory with 9 updates (#53) - (a985d2f) - dependabot[bot]
+
+- - -
+
 ## v0.22.0 - 2026-12-23
 #### Features
 - <span style="background-color: #d73a49; color: white; padding: 2px 6px; border-radius: 3px; font-weight: bold; font-size: 0.85em;">BREAKING</span>(**key**) make UnlockKey::compose crate-private - (9c41e8c) - camercu
