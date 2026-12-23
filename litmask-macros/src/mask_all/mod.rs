@@ -1592,7 +1592,13 @@ mod tests {
             ),
         ];
         for (body, want) in cases {
-            assert_eq!(skip_reasons(&body), want, "{body}");
+            // Only the attribute checks: a plain serde derive also records
+            // `plain_derive` unless `unstable-serde` swaps it.
+            let got: Vec<_> = skip_reasons(&body)
+                .into_iter()
+                .filter(|reason| *reason == AttributeLiteral)
+                .collect();
+            assert_eq!(got, want, "{body}");
         }
     }
 
