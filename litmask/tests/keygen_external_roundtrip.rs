@@ -17,11 +17,10 @@ mod common;
 /// Mint a key by running the real CLI: `litmask keygen`. Returns the
 /// trimmed stdout — exactly what a `litmask keygen | …` pipe delivers.
 fn keygen() -> String {
-    let out = Command::new(common::cargo())
-        .args(["run", "--quiet", "-p", "litmask-cli", "--", "keygen"])
-        .current_dir(common::workspace_root())
+    let out = Command::new(common::cli_binary())
+        .arg("keygen")
         .output()
-        .expect("invoke `cargo run -p litmask-cli -- keygen`");
+        .expect("invoke `litmask keygen`");
     assert!(out.status.success(), "keygen exited non-zero");
     assert!(out.stderr.is_empty(), "keygen must write nothing to stderr");
     String::from_utf8(out.stdout)

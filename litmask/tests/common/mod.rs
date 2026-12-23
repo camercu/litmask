@@ -303,6 +303,26 @@ pub fn build_example_with_features_and_env(
     drop(guard);
 }
 
+/// The `litmask` CLI binary, built once per test process. Tests run the
+/// binary, not `cargo run`, so its stdout, stderr, and exit status are
+/// the CLI's own: cargo's compiler warnings, which `--quiet` does not
+/// hide, and its build failures stay out of them.
+pub fn cli_binary() -> PathBuf {
+    static BIN: OnceLock<PathBuf> = OnceLock::new();
+    BIN.get_or_init(|| {
+        let status = Command::new(cargo())
+            .args(["build", "--quiet", "-p", "litmask-cli", "--bin", "litmask"])
+            .current_dir(workspace_root())
+            .status()
+            .expect("invoke `cargo build -p litmask-cli`");
+        assert!(status.success(), "cargo build -p litmask-cli failed");
+        target_dir()
+            .join("debug")
+            .join(format!("litmask{}", std::env::consts::EXE_SUFFIX))
+    })
+    .clone()
+}
+
 /// Source the host machine id the way a `machine`-tier build is meant
 /// to: by invoking the canonical `litmask show-machine-id` CLI rather
 /// than calling `machine_uid::get()` directly. The CLI is the single
@@ -316,18 +336,10 @@ pub fn build_example_with_features_and_env(
 /// `/etc/machine-id`-less Linux (§1.6.5). Callers skip cleanly rather
 /// than fail.
 pub fn machine_id_via_cli() -> Option<String> {
-    let output = Command::new(cargo())
-        .args([
-            "run",
-            "--quiet",
-            "-p",
-            "litmask-cli",
-            "--",
-            "show-machine-id",
-        ])
-        .current_dir(workspace_root())
+    let output = Command::new(cli_binary())
+        .arg("show-machine-id")
         .output()
-        .expect("invoke `cargo run -p litmask-cli -- show-machine-id`");
+        .expect("invoke `litmask show-machine-id`");
     if !output.status.success() {
         return None;
     }
