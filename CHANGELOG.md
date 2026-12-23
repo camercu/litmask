@@ -5,6 +5,69 @@ from 0.21.7 back were written by semantic-release; later ones by
 cocogitto.
 
 - - -
+## v0.22.0 - 2026-12-23
+#### Features
+- <span style="background-color: #d73a49; color: white; padding: 2px 6px; border-radius: 3px; font-weight: bold; font-size: 0.85em;">BREAKING</span>(**key**) make UnlockKey::compose crate-private - (9c41e8c) - camercu
+- <span style="background-color: #d73a49; color: white; padding: 2px 6px; border-radius: 3px; font-weight: bold; font-size: 0.85em;">BREAKING</span>(**key**) remove UnlockKey::from_base64url - (b408570) - camercu
+- <span style="background-color: #d73a49; color: white; padding: 2px 6px; border-radius: 3px; font-weight: bold; font-size: 0.85em;">BREAKING</span>(**macros**) treat common attribute macros as doc-blind - (685dc09) - camercu
+- (**macros**) add #[unmasked_attrs] and flag docs under attribute macros - (46370fb) - camercu
+- (**provider**) accept boxed providers in init - (22f3aa6) - camercu
+#### Bug Fixes
+- (**build**) write seed and key artifacts owner-only on Unix - (08b3fe5) - camercu
+- (**build**) serialize debug root seed repair - (7d97362) - camercu
+- (**build**) stop claiming unset seals Embedded when another channel is set - (1b7c663) - camercu
+- (**build**) point non-UTF-8 machine id at show-machine-id - (698aba8) - camercu
+- (**deps**) update yanked serde crates and serde_json advisories - (a502fc8) - camercu
+- (**deps**) bump undici (#44) - (dfccf1e) - dependabot[bot]
+- (**deps-dev**) bump fast-uri from 3.1.7 to 3.1.9 (#45) - (e2590c6) - dependabot[bot]
+- (**diagnostics**) stop naming the removed bare init!() form - (6d5ae63) - camercu
+- (**just**) lint only the files git sees - (6b6215f) - camercu
+- (**litmask**) accept a trailing comma in mask_writeln!(dst,) - (4573ac3) - camercu
+- (**macros**) check serde attributes read by an unknown derive - (2e2d4ab) - camercu
+- (**macros**) walk the arguments and writer of litmask's wrapper macros - (ee54e9a) - camercu
+- (**macros**) count known derives only from the crates defining them - (844c309) - camercu
+- (**macros**) swap derives written through std or core paths - (e5f01a3) - camercu
+- (**macros**) keep written macro paths and gate qualified names - (9b9df9f) - camercu
+- (**macros**) keep raw keywords distinct from keyword syntax - (1179c11) - camercu
+- (**macros**) match raw identifiers by the name they denote - (dc54403) - camercu
+- (**macros**) never exempt attributes in macros that write their source - (2975cf0) - camercu
+- (**macros**) exempt only attribute groups, never in echo macros - (ee3703e) - camercu
+- (**macros**) honor #[unmasked_attrs] wherever macro literals are recorded - (1c6bacf) - camercu
+- (**macros**) skip literals in associated consts and const param defaults - (672449f) - camercu
+- (**macros**) match doc-blind attribute macros by full path only - (452a9f2) - camercu
+- (**macros**) flag attribute literals in item macros unless marked - (487606a) - camercu
+- (**macros**) skip literals in array lengths, const args, discriminants - (9a83751) - camercu
+- (**macros**) mask runtime items nested in const contexts - (5a2a5db) - camercu
+- (**macros**) treat unparsable attributes in macro_rules as doc readers - (2ce2ec8) - camercu
+- (**macros**) flag attribute literals in macros called in item macros - (081ab8a) - camercu
+- (**macros**) check module attributes and inherit the doc rule - (6c52512) - camercu
+- (**macros**) treat const fn bodies and const blocks as const contexts - (98b071f) - camercu
+- (**macros**) skip inert attributes only in known item macros - (c586c07) - camercu
+- (**macros**) trust only litmask's own masking macro names - (771db9d) - camercu
+- (**macros**) keep match-arm literals owned in macro operands - (1f8e7e8) - camercu
+- (**macros**) flag attribute literals that may reach runtime - (f10ccc2) - camercu
+- (**macros**) leave attribute values alone under mask_all - (4988750) - camercu
+- (**macros**) treat litmask's mask_* macros as already masked - (9478423) - camercu
+- (**macros**) borrow masked literals in macro operands - (e7ad09e) - camercu
+- (**macros**) keep masked assert messages lazy - (09e6ccd) - camercu
+- (**macros**) flag message macros whose body does not parse - (f2254e6) - camercu
+- (**macros**) mask literals nested in mask_format! arguments - (a6ad464) - camercu
+- (**macros**) let echoing macros see literals inside mask! - (d19ca45) - camercu
+- (**macros**) swap derives inside cfg_attr under mask_all - (e20a99d) - camercu
+- (**macros**) flag literals in macros mask_all never rewrites - (ae3dafa) - camercu
+- (**macros**) mask debug_assert literals under mask_all - (3b8f480) - camercu
+- (**macros**) keep literal macro operands out of compiled outputs - (2a53315) - camercu
+- (**macros**) accept mask_format! `.*` precision - (25553ec) - camercu
+- (**macros**) borrow mask_format! arguments like format! - (fa954bb) - camercu
+- (**macros**) rebuild when an input file or env var changes - (5451eb3) - camercu
+- (**runtime**) unlock outside the mask-key cache lock - (aceecba) - camercu
+- (**sealing**) isolate keys by package and seal - (ea6a33d) - camercu
+- reject non-UTF-8 key material instead of reading it as unset - (d465f79) - camercu
+#### Reverts
+- rebuild tracking for macro inputs (de7beed) - (046890e) - camercu
+
+- - -
+
 ## [0.21.7](https://github.com/camercu/litmask/compare/v0.21.6...v0.21.7) (2026-10-25)
 
 ### Bug Fixes
