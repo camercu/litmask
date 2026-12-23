@@ -263,14 +263,21 @@ fn cargo_in(manifest_dir: &Path, target: &Path, args: &[&str]) -> Command {
     cmd
 }
 
-/// Every file cargo produced for the fixture library in `profile_dir`.
+/// Every file cargo produced for the fixture library under `profile_dir`,
+/// at any depth. Cargo's layout of intermediate files changes between
+/// releases: `deps/` through 1.99, `build/<package>/<hash>/` from 1.100.
 fn library_outputs(profile_dir: &Path) -> Vec<PathBuf> {
     let mut found = Vec::new();
-    for dir in [profile_dir.to_path_buf(), profile_dir.join("deps")] {
+    let mut dirs = vec![profile_dir.to_path_buf()];
+    while let Some(dir) = dirs.pop() {
         for entry in fs::read_dir(&dir).unwrap() {
             let path = entry.unwrap().path();
-            let name = path.file_name().unwrap().to_string_lossy().into_owned();
-            if path.is_file() && name.contains(CRATE) {
+            if path.is_dir() {
+                dirs.push(path);
+            } else if path
+                .file_name()
+                .is_some_and(|name| name.to_string_lossy().contains(CRATE))
+            {
                 found.push(path);
             }
         }
