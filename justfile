@@ -159,6 +159,13 @@ test-unit:
 test-doc:
     {{cargo}} test --workspace --doc
 
+# litmask-macros' unit tests on its default features. test-all-features
+# turns on `unstable-serde`, which changes what mask_all records for a
+# plain serde derive, so a test that holds only with it on would pass
+# there and fail here.
+test-macros-default:
+    {{cargo}} nextest run -p litmask-macros --lib
+
 # Unit tests only — integration tests and examples import std-gated
 # types (FileProvider, EnvVarProvider) that don't compile under
 # no-default-features.
@@ -723,6 +730,7 @@ ci mode="":
     step build
     step doc
     step test-no-default
+    step test-macros-default
     step check-no-default
     step test-aes-gcm
     step test-serde-chacha
